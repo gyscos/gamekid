@@ -1,0 +1,231 @@
+# Build B (GameKid 2000) — screen + PC unit for the Mini PinSim Mini — parts list
+
+Draft 2026-11-26 (replaces the earlier "small cabinet" list). The unit docks behind the user's existing PinSim
+controller box (482.6 x 155.2, front 60, back 98.3). Preset `BUILD_B_UNIT` in `concept_render.py`; render with
+`docked_scene(PINSIM, BUILD_B_UNIT)`.
+
+Unit: **482.6 W x 150 D x 267.4 H mm**, 5.16 mm sheet (PureBond 1/4" maple ply, 0.203"; model pass 2026-11-30, see the spec).
+- Front face 98.3 tall (= PinSim back), so the PinSim top runs into the screen face; 2 mm gap between the boxes.
+- Screen face 180 mm at 20 deg from vertical. No hood, no bumpers. Handholds low in the sides.
+
+Coordinates (unit): x across (0 = left outer face), y from the unit's front face backwards, z up from the bottom.
+Panel coordinates (u, v): u = x, v = distance along the panel from its lower / front edge.
+
+Construction:
+- **Glued, finger-jointed shell**: sides, front, screen face, top, bottom.
+- **Removable back** on hardwood cleats: 8 x #6 x 5/8" Torx (T15) flat head wood screws, plus a fabric pull tab at the bottom edge. With only 150 mm of depth, the back opening reaches everything.
+- Nothing screws into an MDF edge; every component sits in a printed holder bolted through a panel face.
+
+## Laser-cut panels (1/4 in maple plywood, measured 5.1 thick, 12 x 19 in boards, no passthrough)
+
+19 in = 482.6 mm: the full-width panels use the board's whole length, with the tab ends at its factory edges (same
+as the PinSim). Cut area ~495 x 279. The design has no end margin there, so line the drawing up with the factory
+ends carefully in the Glowforge camera view (the shelf work leaves 2 mm for camera alignment).
+
+| # | Panel | Size (mm, incl. tabs) | Cut features | Engrave | Step |
+|---|---|---|---|---|---|
+| U1 | Side, left | 150 x 267.4 profile: (0,0) (150,0) (150,267.4) (61.6,267.4) (0,98.3) in (y, z) | fingers on the front / screen / top / bottom edges; back edge plain (cleat inside); **handhold slot 90 x 36** (rounded ends, R18) centred **y 80, z 62** (y 35-125, z 44-80); **round its top (bearing) edge on the outer face by hand, ~R2-3**, and seal it (the laser cuts it square); 4 x 3.4 holes for the P10 cup at (y, z) (37, 34) (123, 34) (37, 101) (123, 101), countersunk on the outer face | **scored** frame line 15 in from the outer edges (r 6 corners); inside it, **engraved** triangles (15 mm, 5 web) graded front to back (full size at the front, gone at the back), running up to the score, the handhold slot and the countersinks (`laser_boards.py` `SIDE_*`) | 7 |
+| U2 | Side, right | mirror of U1 | same | mirrored | 7 |
+| U3 | Front (hidden behind the PinSim) | 482.6 x 98.3 | fingers (bottom edge: 15 x 32.17 with U6, the middle one, x 225.2-257.4, is U3's so U3 runs down to z 0 under the cable opening: 8.1 of wood below it); 4 joint-screw holes **6.8** at (u, v) (100, 69.25) (382.6, 69.25) (26.3, 25) (456.3, 25) for the #8-32 PinSim screws (wide enough for the T-nut barrel tips, ~0.9 into U3: the PinSim is 5.1 board, not the 6.35 of its files); PinSim cable opening **25 dia** at (u, v) (241.3, 20.6), on the PinSim's 21 mm cable hole | none | 7 (dry), 9 |
+| U4 | Screen face | 482.6 x 180 | fingers; screen window 224 x 127 centred u 241.3, v 95; 2 plain speaker cutouts (stadium 52.3 x 64.1) centred u 67.4 / 415.2, v 98.4 (the grilles are part of P4L / P4R); front I/O plate opening 70 x 34 centred u 67.4, v 27 (left, under the left grille) | "GameKid 2000" wordmark under the screen (as the back logo, no tagline): 133.5 x 14, centred under the window (v 15.75), ~9 of wood above and below (`laser_boards.py` `U4_LOGO_*`) | 5 (bench), 7 (dry), 9 |
+| U5 | Top | 482.6 x 88.4 | fingers | optional | 7 |
+| U6 | Bottom | 482.6 x 150 | fingers (front edge: 15 x 32.17 with U3, U6 owns both ends); plain M3 holes 3.4 for the holders (P5 x 4, P6) and P7a (x 2, at (x, y) (435, 132) (435, 122)): **M3 x 10 button heads (hex) from below, no countersinks** (heads clear the floor by >= 3.35 on the 5 mm feet); 2 slots for the buck converter ears (y 75); **2 foot bolt holes 3.4 at (x, y) (22, 125) (460.6, 125)** for the back-corner screw-on feet (M3 x 12 button head, washer + nut inside) | none | 6 (bench), 7 |
+| U7 | Back (removable) | 470.6 x 255.4 (inset inside the shell, against cleats) | 19 x 17 hole for the P7a inlet nose (lower right seen from inside, x 425.5-444.5, z 12.5-29.5; slides off the nose); **pull tab notch 22 x 1.5 in the bottom edge** (x 230.3-252.3) for a fabric ribbon glued to the inside face; intake vents low, exhaust vents high (graded triangle tiling, 3.5 mm webs); 8 screw holes 4.0 along the edges into the cleats, countersunk outside by hand to 7.2 (82 deg bit) for #6 Torx flat heads | logo between the vent bands: "GameKid 2000" (heavy sans, number in italics) with triple pinstripes and a "HOME ARCADE SYSTEM" tagline; "20V" above the USB-C inlet (mockup: `art/back_panel.py`, `onshape/renders/gamekid_2000_back_logo.png`) | 8 (spacer), 18 |
+| U8 | Test coupon | offcut | finger joint, insert holes, slot fits | — | 1 |
+| S1 | PinSim bottom (inside the PinSim's walls, not part of the unit) | 468.9 x 141.85 | 4 corner notches around the P2 pieces (+0.3); 4 plain 3.4 holes (no countersinks) on the corner diagonals, 18.45 from the side / front outer faces (12.1 from the inner faces; 4.38 of MDF to the notches, >= 3): the 2 front ones take the screw-on feet (M3 x 12 button head through the foot into P2; 18 face against S1), the 2 back ones M3 x 10 button head; laser file `exports/build-b/pinsim_bottom.laser.svg`, drawn from below (cut underside up) | labels only | 4 |
+
+Board plan (5 boards, 2026-12-03; files `exports/build-b/boards/board*.laser.svg` from `onshape/laser_boards.py`, which
+sections the Shell STEP `exports/build-b/shell.step`; preview `boards/boards_preview.png`):
+- board 1: U7 (engraved logo + 20V);
+- board 2: U4 (engraved wordmark under the screen) + U5 (180.7 + 4 + 89.2 = 273.9 of the 279 cut depth, kerf included);
+- board 3: U6 + U3 (150.2 + 4 + 96.4);
+- board 4: U1 + U2 side by side (scored frame + engraved triangles);
+- W1: cut on its own (`w1_carrier_plate.laser.svg`) from another, plainer plywood: it is hidden. Measure it: over 6.0, use M3 x 12 instead of M3 x 10 for the 12 screws through W1 (4 carrier, 4 P13, 4 P14 countersunk). Test-cut a 3.4 hole on a scrap first: new settings, and its kerf may differ from 0.75 (drill undersized holes to 3.4);
+- board 5: U8 fit coupon (slot comb + 3-finger corner pair, under S1) **cut first** (cut only the coupon, the rest
+  later) + S1 (468.9 x 141.85).
+All panels drawn from outside (cut outer face up). Glowforge cut settings (measured 2026-11-30 on this machine, see ~/dev/3d/laser-calibration): **140 speed / Full power / 2 passes, autofocus**; the Proofgrade preset does not cut through. The sheet measures **5.1** (sold as 0.203 in); the effective kerf is **0.75** (a slot drawn 4.35 holds the board snugly). U1-U7 and W1 are kerf-compensated for 0.75 (outlines grow and holes shrink by 0.375); S1 is nominal. The model keeps t = 5.16, so the sockets leave 0.06 of play on the 5.1 board. Score lines come out ~0.4 wide. Re-cut the comb if the machine is serviced or the settings change.
+
+## Other wood
+
+| # | Part | Size (mm) | Notes | Step |
+|---|---|---|---|---|
+| W1 | Screen carrier plate | **281.6 x 157**, outer corners R6 (also the two left by the I/O notch), plywood ~5-6.4 mm (modelled 5.16; a plainer sheet, cut on its own; if it measures over 6.0, use M3 x 12 instead of M3 x 10 for the 12 screws through W1 (4 carrier, 4 P13, 4 P14 countersunk)), **laser-cut** (`exports/build-b/w1_carrier_plate.laser.svg`, cut front face up) | narrow plate over P13 (u 100.5-382.1, v 15-172; ends flush with the carrier arms' outer faces); bolted to the carrier arms of P4L / P4R with 4 x M3 x 10 button head; presses the screen stack; carries P14 (driver board). Cutouts: ribbon slot, lower-left corner notch (I/O area); holes: 4 x 3.4 (carrier bolts), 4 x 3.4 (P13), 4 x 3.4 (P14, countersunk on the front face by hand), 9 (backlight lead). Also the gluing jig for P4L / P4R | 5 (jig), 13 |
+| W2 | Cleats | 12 x 12 hardwood, ~1.6 m | back opening perimeter: top 470.6, sides 2 x 231.4, **bottom in 3 pieces**: x 6-226.3 (220.3), 256.3-425.5 (169.2), 448.6-476.6 (28); the 30 mm gap is behind the pull tab ribbon, P7a fills the other one. (W1 is carried by the arms of the P4L / P4R speaker mounts, no carrier cleats) | 8 |
+
+## 3D-printed parts
+
+Every distinct printed shape has its own ID, debossed on a hidden face and leading its file name: mirror pairs end in
+L / R (P8L / P8R), other parts of one family get a letter (P5a / P5b / P5c), P2 adds F / B for front / back. Numbers
+follow the assembly order (renumbered 2026-12-01; old -> new table in the spec's "Part labels"; the 2026-12-02 change: the cable clips P6a / P6b dropped, P7-P16 renumbered P6-P15). P15 (the docking spacers) is too small to mark.
+
+| # | Part | Qty | Material | Notes | Step |
+|---|---|---|---|---|---|
+| P1 | Encoder tray | 1 | ASA | holds the PinSim's CY-822B USB encoder board (88 x 38, holes 80 x 30); **epoxied** to the inside of the PinSim front panel, board centre (x 303, z 33), USB-B end towards -x (cable along the floor to the back hole); 4 M3 inserts + 4 M3 x 6 button head screws (ISO 7380, hex), no zip-tie blocks (harness tied to stick-on mounts along its run); 96 x 46 x 9.2, print base down | 4 |
+| P2FL / P2FR / P2BL / P2BR | PinSim corner pieces: 2 tall front + 2 short back | 4 (2 + 2) | ASA | epoxied into the PinSim's 4 bottom corners; 4 shapes: `P2FL_corner_front` / `_front_R` (mirror pair, collars Z -0.3..28 with a diagonal gusset, 1141 mm2 of glue face each: they carry the PinSim's weight through the feet) and `P2BL_corner_back` / `_back_R` (mirror pair, Z -0.3..13.5, under the T-nut flanges); their ledges hold S1, 1 M3 insert each, 12.1 from both inner wall faces (corner relief capped at 45 deg on all 4: insert wall 4.4; insert pocket 4.2 x 6 from below, then a 3.4 hole through the ledge top: longer screws poke through, up to ~M3 x 55 front / x 85 back): M3 x 12 button head through a rubber foot at the front, M3 x 10 button head at the back (from below); print on the face that glues to the front / back panel | 4 |
+| P3 | Front I/O plate | 1 | ASA | **v2, built 2026-11-30** (spec "P3 v2" / "Model pass 2026-11-30"): opening 87 x 35 at (u 64, v 27.5) with a half circle R 17.5 round the knob and r 6 corners; knob / pot u 38, jack u 68.5, USB u 90.5 (all v 27.5); flush plug + 3 mm flange, **glued in** (CA/epoxy on the flange), crush ribs; 8.2 thick. Recessed (0.6) volume ring (rounded ends, 315 deg, gap at the top) + OFF (4 mm, M+ Rounded ExtraBold) + headphone icon above the jack: **filament change at Z 7.6 (layer 39)**. Amp board runs right behind it (PCB below the shaft), keyed by the pocket. Pot web **1.4**, one flat roof (no board relief since 2026-12-01): the P11 spacer ring on the bushing holds the board edge off the web. Snap-in USB socket frame still a guess (25 x 22 x 1.5) | 5 |
+| P4L / P4R | Speaker mounts with built-in grilles | 1 + 1 (mirrored: both speakers wires down) | ASA | Grille = the first 10 layers on the speaker's face: up/down triangles (side 6.5, webs 0.85, all the same size, 48% open, mirror-symmetric) over the cone recess (26.5 x 38.3, centred 3.4 above the hole pattern); a ~47 deg filleted funnel up to a ridge (51.7 x 63.5, 0.3 gap per side like P3) that sits in the U4 cutout 0.2 under the face and **locates P4** (no pins), centred by 4 hidden crush ribs; 10 mm glue lip round it (1 x 0.5 moat at the ridge + radial open-ended grooves 2 x 0.5): glue on the lip only. 4 M3 inserts for the speaker (24 x 64, around v 101.8; wires down); 2 W1 carrier arms (12 wide, shortest route to the body, R 3 roots) ending in Ø12 pads with an M3 insert each at v 70.4 / 126.4. 81 x 83.5 x 14 in print, back (grille) face down, no supports | 5 |
+| P5a / P5b / P5c | Mini PC cradle | 1 | ASA | Beelink (measured 102.5 x 115.4 x 39.9) lying flat on U6 under the screen (z 10-49.9 on the rails; y 15-130.4), port faces turned left/right with ~50 mm plug room each side; clamp bar over the top (printed on its side). 4 x M3 x 10 button head up through U6: 2 into inserts (front), 2 into nuts (back rail; tip flush with the PC's underside, no longer) | 6 (cradles), 14 (clamp bar) |
+| P6 | Cable anchor | 1 | ASA | C clip for the PinSim cable, in line with the PC's lower back USB port just past the plug's end (X 250..268, Y 31, ring at Z 19.5, on a pedestal): the cable comes through the U3 opening, over the plug in the PC's lower back USB port, round a ~15 mm radius loop to the right of the plug (X ~241-280, Y ~31-65), then straight back through P6 into that port; 2 M3 x 10 button heads up through U6 into inserts | 6 |
+| P7a | USB-C inlet cradle (+ clamp) | 1 | ASA | bolted to U6 at the back (2 M3 x 10 button head, hex, from below); holds the PD trigger board under a screwed strap (P7b), its nose passes through a hole in U7 so the USB-C socket sits at the outer surface; fills a gap in the bottom cleat and stops U7 there. Short tail (ends 0.5 behind the backstop bumps, y 118.3-150): prints 31.7 tall on its rear end (231 mm2, brim). Wires go straight to the buck, nothing to unplug when U7 comes off | 6 |
+| P8L / P8R / P8C | U3/U4 seam + bolt blocks | 3 (L, R, centre: 3 files) | ASA | 160 deg inside-corner blocks behind the U3/U4 butt joint (legs 12 up U4, 8 thick), so U4's lower edge can't flex or open a gap under the screen; **epoxied to U3 and U4**. Centre block X 216.3-266.3 (14 down U3). Bolt blocks L / R centred on the high PinSim joint bolts (X 100 / 382.6, 50 long), their U3 leg down to Z 58.25 with a 4.6 teardrop hole: the high #8-32 screw (1") and its fender washer bear on the block, which clamps it to U3 and spreads the joint load. The L block has no U4 leg for X < 108.5 (P3's flange). No holes or countersinks in U3 for them. Print standing on the +X end (as exported), no supports | 9 |
+| P9 | Mitre glue blocks | 4 | ASA | 110 deg inside-corner blocks for the U4/U5 mitre (table-saw bevel 35 deg) | 9 |
+| P10 | Handhold cups | 2 (one model: the cup is symmetric front / back, so the right one is the left one turned 180 deg about the vertical) | ASA | close the side slots inside; 4 M3 countersunk from outside into inserts; for the 90 x 36 slot: finger room **30** deep (cup 33 behind the panel, X 6-39) with R15 corners and an R14.5 scoop at the closed end, hook room 12 above the slot top; mouth flush with the slot (+0.2), 1 mm land, R3 fillet, then a 45 deg flare into the cavity, R6 fillet where it meets the walls / end scoop (hook side: smooth peak 12 above the slot top, 16.5 deep); 2 mm rim + one 11 mm lobe per insert on the panel face; printed on their back (closed end on the bed, 102 x 78 x 33) with 45 deg supports under the rim and lobes; 70.5 cm3 | 10 |
+| P11 | Pot spacer ring | 1 | ASA | 11.0 OD x 7.4 ID x 0.8 (4 layers) on the pot's M7 bushing, between the shoulder and P3's web: holds the amp board's front edge and the pot-frame tab (~0.5 proud of the shoulder) 0.3 off the web, so P3 needs no relief slot. Its edge stays ~0.5 inside the metal lip (~6 from the axis). `onshape/pot_spacer.py --od-mm`; prints flat, no label (too small) | 12 |
+| P12 | Volume knob | 1 | ASA, 2 colours | 18 mm 8-lobe flower knob with a raised teardrop pointer, 15.4 tall; press-fit on the pot's 6 mm 18-tooth knurled shaft (bore **6.0**, chosen 2026-11-30 from the coupon: 6.0 presses on firmly, 5.9 only with strong pressure; `onshape/knob.py --bore-mm`), its skirt covers the 10 AF nut with the underside 1 mm off P3. Print on its underside, no supports; **filament change at Z 14.4 (layer 73)** for the pointer | 12 |
+| P13 | Screen retainer frame | 1 | ASA | pocket for the 235 x 143 x ~4.5 panel (+0.5), ribbon slot in the bottom edge (slightly left of centre), notch at the bottom-right corner for the backlight wires; foam between panel and face board | 13 |
+| P14 | Driver board + OSD keypad mount | 1 | ASA | on the lower part of the carrier plate, behind the ribbon exit (~110 mm free depth there); H-shaped base (rails + 10 mm crossbar + 13 mm top bar, open at the bottom for the ribbon), keypad strip on the right (the keypad's 2 holes are on one line, so it fits either way round: plug side towards the board (as modelled; checked on the real build 2026-12-03), its lead straight into the board's socket); 6 standoffs at the measured holes of the 90.4 x 66.4 board and the 76.1 x 16.3 keypad, the 4 outer ones (keypad pair, board's right pair) also take the W1 bolts in an insert at their W1 end; driver board components face the back (solder side to W1); 122.7 x 82.1 x 14 | 13 (on W1, bench) |
+| P15 | Docking spacers | 4 | ASA | 2 mm washers in the gap between U3 and the PinSim back, one per #8-32 joint screw (rigid bolted joint, replaces the hooks) | 17 |
+
+## Bought parts
+
+The controls (stick, buttons, encoder) are the PinSim's own, so none are bought for this unit.
+
+| Part | Qty | Notes | Step |
+|---|---|---|---|
+| Beelink Mini S12 Pro (N100, 16 GB, 500 GB) | 1 | owned. 115 x 102 x 39 mm, 12 V / 3 A in (5.5 x 2.5 barrel; check the label). 4x USB-A, 2x HDMI, RJ45, 3.5 mm. BIOS "power on after AC loss": plugging in the USB-C power is the power button; shut down from the OS | 14 |
+| 10.1" panel + PCB800099 driver board | 1 | owned. 1024x600, 12 V (check the jack marking) | 13 |
+| USB-C PD trigger board (DIP switch set to 20 V) + sealed 20 V -> 12 V 5 A buck converter | 1 + 1 | trigger held in P7a (it is the inlet), wired straight to the converter on U6 (X ~395-445, Y ~75-125); one 12 V rail for the PC and the screen | 6 |
+| DC pigtails 5.5 x 2.5 (PC) and 5.5 x 2.1 (driver) | 1 + 1 | from the converter output | 15 |
+| USB-C PD charger (owned, 65 W recommended) or battery bank with 20 V output | 1 | outside the unit | — |
+| Amp board with panel-mount volume pot (e.g. PAM8403 2 x 3 W, 5 V) + knob | 1 | powered at 5 V from the inline 12 -> 5 V buck (see the BOM) | 12 |
+| 3.5 mm stereo panel jack with switching contacts + 3.5 mm male-to-wires lead | 1 + 1 | headphones in = speakers muted | 12 |
+| USB-A panel-mount socket (snap-in flush-mount USB 3.0, or screw-ear extension), ~30-50 cm | 1 | front, in P3 (no PinSim garage: its cable plugs straight into the PC) | 12 |
+| HDMI cable ~30-50 cm, full-size both ends | 1 | PC to driver board | 15 |
+| Speakers: **Adafruit enclosed 3070-type, 4 ohm 3 W** (label HIBOX3070-K) | 2 | **owned**. 30 x 70 x 17 mm; user has 2 (plain wires); measured hole spacing **24 mm across**, so holes 3.1 dia on **24 x 64**; body 30 x 70 x 17 | 11 |
+| Screw-on rubber feet 18 / 15 x 5 mm (18 face against the box, M3 recess on the 15 floor side) | 4 | the bolted pair stands on its 4 outer corners: the PinSim's 2 front corners (through S1 into the P2 inserts) and U6's 2 back corners (through-bolted). Unbolted, each box alone tips | 4 (PinSim front), 6 (U6 back) |
+| #6 x 5/8" Torx (T15) flat head wood screws, 82 deg | 8 | U7 into the hardwood cleats (pilot 2.5, no inserts) | 18 |
+| #8-32 x 3/4" socket head cap screws (9/64" hex) + four-prong T-nuts + 16 mm washers | 4 + 4 + 4 | rigid PinSim joint: screws from inside the unit through U3 and the P15 spacers into T-nuts in the PinSim back | 3 (T-nuts), 17 |
+| M3 heat-set inserts (Voron-style Ø5 x 4, pockets Ø4.7) + M3 hex screws (button head ISO 7380 / countersunk ISO 10642) | ~30 + 30 | printed holders bolted through U6 / U4 (everything up through U6: M3 x 10 button head, no countersinks); includes 4 x M3 x 6 button head (P1 board), 2 x M3 x 12 button head (PinSim feet into P2) + 2 x M3 x 10 button head (S1 back corners), with 8 inserts for them, and 2 x M3 x 12 button head + 2 nuts + 2 washers (U6 feet) | 2 (inserts); screws at their parts' steps |
+| Wood screws, Torx pan head (T10): #4 x 5/8" + #4 x 5/16" | 1 + 2 | P5 clamp leg (5/8", head <= 6.4); buck converter ears into U6 from above (5/16": ~4.9 of thread in the 5.1 ply, no point through) | 14, 6 |
+| M3 x 10 button head (hex) + 4 M3 inserts | 4 | W1 into the inserts of the carrier arms on P4L / P4R (4.84 engaged) | 13 |
+| Wood glue, foam tape (screen), zip ties, 5-min epoxy (all printed parts glued to wood, one part per mix), grosgrain ribbon ~20 mm x 10 cm (U7 pull tab) | — | | 4-9, 13 (foam), 15 (ties), 18 (ribbon) |
+
+USB use on the Beelink: PinSim, front socket, amp power, one spare.
+
+## Assembly sequence (2026-11-30)
+
+Every part names the step that installs it ("Step" column in the parts tables and the shopping list). The unit is
+built on its own and bolted to the PinSim last: the parts on U6 are screwed from below, which is impossible once the
+pair stands on its feet.
+
+`onshape/install_check.py` replays steps 3-18 on the CAD meshes (installed positions):
+- every part or group is swept out along its removal path against what is already there;
+- every screw driven from inside gets a tool along its axis: 100 / 150 mm driver, stubby, or L-key.
+All clear on 2026-11-30. **A new or moved part gets a step here and an entry in the script, and the script is
+rerun.**
+
+**A. Prep**
+1. Cut the U8 coupon (board 5) and check the comb (4.35 should be snug) and the finger pair, cut boards 1-5 and W1 (its own plywood). Print
+   everything.
+2. Bench prep:
+   - heat-set all M3 inserts (P1, P2, P4L, P4R, P5a, P6, P7a, P10, P13, P14);
+   - countersinks by hand (82 deg): U7's 8 holes and the U1 / U2 cup holes on the outer face, W1's 4 P14 holes on
+     its front face;
+   - 35 deg bevels on U4's top edge and U5's front edge; round the handhold slots' top edges (R2-3);
+   - sand and finish, masking the glue faces;
+   - DIP switch to 20 V (check with a meter); solder the amp, jack and speaker leads.
+
+**B. PinSim** (on its own, upside down, bottom open)
+
+3. Drill the 4 joint holes with the template. Pull the 4 T-nuts in from outside with a screw and washers.
+4. Inside the PinSim:
+   - screw the CY-822B to P1 on the bench (4 x M3 x 6), then epoxy P1 to the front panel's inner face (centred 33 above the bottom edge, spanning X 255..351: from 14 right of the centre line, as seen from the player side);
+   - epoxy the 4 P2 corners; stick the zip-tie mounts along the harness;
+   - once cured, fit S1: 2 front feet (M3 x 12 through foot and S1 into P2), 2 x M3 x 10 at the back.
+
+**C. Flat panels**
+
+5. U4, face down:
+   - glue P3 in;
+   - epoxy P4L (left) / P4R (right) with **W1 as the gluing jig**: the ridge alone lets a P4 turn ~1.5 deg, enough
+     to put the carrier pads 1-2 mm off W1's holes. Carrier arms towards the window:
+     1. bolt the bare W1 to both P4s (4 x M3 x 10, snug, not tight) and dry-fit the frame into U4: both ridges in
+        their cutouts;
+     2. lift it out, epoxy P4L's glue lip only (none in the moat, so nothing creeps into the visible joint), put the
+        frame back with P4R dry in its cutout as the second locator, press and hold until set;
+     3. unbolt P4R, epoxy its lip, put it back, re-bolt, press and hold;
+     4. once set, unbolt W1 (it comes back in step 13 with the screen stack).
+6. U6 (what goes where: `u6_layout.png`, from `onshape/u6_layout.py`):
+   - **first** P7a with the PD trigger board slid into its nose (rear end over the bumps) and P7b on top. The
+     board slides out 30 mm towards the front, through where the buck converter sits;
+   - then, screwed up from below: P5 front and back, P6, and the 2 back feet (M3 x 12, washer + nut inside);
+     the buck converter from above: 2 x #4 x 5/16" pan head Torx wood screws through its ears' notches into the
+     laser-cut pilots (no nut; it can also go in later, from the back).
+
+**D. Shell**
+
+7. Ring glue-up:
+   - lay U1 outer face down and stand U6 (with its parts), U5, U3 and U4 in its fingers. U3 and U4 go in **dry**,
+     edges taped; U2 goes on top;
+   - glue only the U1 / U2 / U5 / U6 joints; clamp and check the diagonals;
+   - when the glue grabs, slide U3 out to the front and lift U4 off along its normal.
+8. Back cleats, with U7 as the spacer:
+   - put packing tape round U7's edge band and lay it on the bench, then lower the box onto it, on its back with the
+     front open. U7 now sits exactly in its final place;
+   - glue the cleats on U7, against the walls: the 3 bottom pieces first, then the sides, then the top;
+   - the bottom pieces come in over the parts on U6 (held 30-45 mm off U6) and are then lowered at the back;
+   - P7a fills its gap. Press the cleats out with spreader sticks; lift the box off U7 once set.
+9. U3 and U4, then the printed blocks (wood glue only on the panels, the blocks one at a time with 5-min epoxy):
+   - slide U3 in from the front, glued;
+   - stand the box on its front (U3 down, on 2 strips);
+   - glue U4's fingers and mitre, then lower U4 along its normal;
+   - weight it and tape across the mitre. Scrape the squeeze-out out of the inside U3 / U4 and U4 / U5 corners while
+     it is still soft: a dried bead would stop the blocks seating;
+   - once the joints have set, add the blocks from the back, one at a time: dry-fit, epoxy on both faces, press into
+     the corner and hold it for a few minutes:
+     - the 2 P8 bolt blocks: put a 1" joint screw through the block and U3 as a locating pin, with a #8-32 nut and
+       washer on U3's front face to clamp it while it sets (remove the nut afterwards);
+     - the P8 centre block, by hand;
+     - the 4 P9 mitre blocks.
+
+**E. Fit-out** (unit standing, U7 off, through the back)
+
+10. P10 cups in through the back and into the slots from inside, 4 x M3 countersunk from outside. The right cup has
+    to clear the buck converter: out of the slot 8 mm, lift 6, then across.
+11. Speakers onto P4L / P4R, wires down: a ring of 1 mm foam tape round each cone recess on P4's back (the gasket),
+    then 4 x M3 button head each, 100 mm driver.
+12. Front I/O:
+    - the USB-A socket snaps in from the front;
+    - slide the P11 spacer ring onto the pot bushing (it sits between the pot shoulder and P3, clear of the metal
+      lip), then the jack and the amp go in from behind, their nuts on the front;
+    - press the knob on at the off click.
+13. Screen module:
+    - on the bench: LCD in P13 on the foam tape, then W1 loosely bolted to P13 (P14, the driver board and the keypad
+      already on W1; the driver board's components face the back, solder side towards W1; keypad buttons face the back);
+    - ribbon: clean its contacts (isopropyl), straight into TTL OUT with no twist (one U-turn behind the panel), lock
+      closed, a strip of Kapton tape holding it to the board before the socket; backlight lead through W1's hole and
+      across the board's back and round its left edge into its socket (~22-23 of 22 cm: extend it if it doesn't reach); keypad right of the board, plug side towards it (fits in the 10 mm gap, checked 2026-12-03), its lead straight into the board's socket;
+    - into the unit as one piece: 4 x M3 x 10 button head into the carrier arms on P4L / P4R;
+    - tighten the 4 P13 bolts. A 100 mm driver reaches all 8 bolts.
+14. PC:
+    - lower the Beelink into the cradle;
+    - clamp bar: the front M3 bolt needs a **2 mm L-key**, since only ~50 mm is left under U4 and no stubby driver
+      fits;
+    - the leg's #4 screw goes down its bore with a 100 mm driver.
+15. Wiring: PD board to the buck; Wago split to the PC and driver pigtails and to the inline 5 V buck for the amp;
+    HDMI (back of the PC, to the driver board); P3's USB socket cable into a front USB port of the PC; audio from the
+    PC's front jack to P3's headphone jack; the PinSim cable into the lower back USB port (loop + P6, see P6). Tie down: glue the Wago pair to U6, side by side, just left of the buck (see `u6_layout.png`; hot glue or foam tape, not epoxy, so they can be
+    replaced); the 5 V buck on an adhesive tie mount on U3's inside face (X ~140), more mounts along the Wago -> 5 V buck lead as needed; the screen lead on 2 adhesive tie mounts: one on W1's back face just above the driver board's top edge, next to its DC jack (the jack is at the board's right end seen from behind, u ~193), one low on U3's inside face;
+    P6 holds the PinSim cable. The PC lead and the buck -> Wago lead are short and need no tie.
+16. Power test, with the PinSim cable loose through the U3 opening.
+
+**F. Docking**
+
+17. Join:
+    - P15 spacers onto the T-nut barrels; feed the PinSim cable through U3 and push the unit on;
+    - 4 joint screws with washers: 3/4" for the low pair, 1" for the high pair through the P8 bolt blocks. Use a
+      9/64" driver of at least 150 mm, straight through the back opening;
+    - plug the cable into the PC and clip it in P6.
+18. U7:
+    - glue the pull-tab ribbon on;
+    - U7 on: top edge first, swing the bottom over the P7a nose;
+    - 8 x #6 x 5/8".
+
+## Still to measure / decide
+
+- ~~PinSim cable exit~~: fixed long cable through a ~21 mm hole in the centre of its back, Z ~20.6, aligned with the 25 mm U3 opening; it plugs straight into the PC (the cable garage was dropped).
+- ~~What the PinSim stands on~~: it gets a bottom (S1); the bolted pair stands on 4 screw-on feet (PinSim front corners, U6 back corners).
+- Screw-on feet: which face goes against the box (assumed 15 mm), and the rubber thickness under the screw head (assumed ~2; M3 x 12 suits 0.5..3).
+- PD trigger board: PCB length/width/thickness and how far the USB-C socket overhangs the PCB edge (P7a parameters).
+- 10.1" panel: left/top border (active area assumed centred; thickness, ribbon, driver board and keypad measured 2026-12-01).
+- Panel art for the screen face strips and the sides.

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=GameKid 2000
+Description=GameKid 2000 boot splash (splash.png from software/splash.py --size 1024x600)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/gamekid
+ScriptFile=/usr/share/plymouth/themes/gamekid/gamekid.script

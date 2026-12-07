@@ -1,0 +1,10 @@
+# Static splash: splash.png scaled to fit the screen, centred, the margins filled with the sky's top colour.
+Window.SetBackgroundTopColor(0.118, 0.078, 0.275);
+Window.SetBackgroundBottomColor(0.098, 0.039, 0.176);
+
+image = Image("splash.png");
+scale = Math.Min(Window.GetWidth() / image.GetWidth(), Window.GetHeight() / image.GetHeight());
+scaled = image.Scale(image.GetWidth() * scale, image.GetHeight() * scale);
+sprite = Sprite(scaled);
+sprite.SetX(Window.GetX() + (Window.GetWidth() - scaled.GetWidth()) / 2);
+sprite.SetY(Window.GetY() + (Window.GetHeight() - scaled.GetHeight()) / 2);

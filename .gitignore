@@ -1,0 +1,8 @@
+__pycache__/
+.ruff_cache/
+.env
+*.pre_*
+# Third-party reference images (not ours to redistribute)
+gk2000/references/
+# Scratch API payloads
+gk2000/onshape/try_up.json
