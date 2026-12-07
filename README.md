@@ -5,7 +5,7 @@ emulation (SNES, PlayStation) and light Steam games.
 
 | | GameKid 2000 | GameKid 3000 |
 |---|---|---|
-| Status | built (December 2026) | planned (parts in early 2028) |
+| Status | built (December 2026) | planned for Christmas 2027 |
 | Form | screen + PC unit that bolts behind a [Mini PinSim Mini](https://www.thingiverse.com/thing:4396382) controller box | standalone cabinet with its own control panel |
 | Screen | 10.1" 1024x600 | 15.6" |
 | PC | Beelink Mini S12 Pro (Intel N100) | mini-ITX + desktop GPU (used RX 6600 planned) |

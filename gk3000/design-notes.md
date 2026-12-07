@@ -12,7 +12,7 @@ Two cabinets share one design language: finger-jointed laser-cut shell, glued co
 |---|---|---|
 | Size W x D x H | 482.6 x 320 x 353 mm | 360 x 300 x 303 mm |
 | Screen | 15.6" 1080p **USB-C portable monitor** (touch optional; video over HDMI, power over USB-C) | user's **10.1" Pi display kit** (bare panel + Realtek HDMI/VGA/AV driver, 12 V jack; resolution TBD, 1280x800 assumed) (6h-bis) |
-| Controls | `CLICKS_FRONT` (6d): stick, 3" trackball, L/R clicks, start/select, 6 buttons, side flippers | concept-v2 layout (6b): stick, start/select between, 6 buttons, side flippers; **no trackball** |
+| Controls | **revised 2026-12-07 (6l): analog stick, 4-button diamond, shoulder buttons**; was `CLICKS_FRONT` (6d): stick, 3" trackball, L/R clicks, start/select, 6 buttons, side flippers | concept-v2 layout (6b): stick, start/select between, 6 buttons, side flippers; **no trackball** |
 | PC | mini-ITX on the back panel: B550 + Ryzen 5 5600 + user's 2x8 GB DDR4, RX 6600 on a riser (6d-ter) | **start with the user's existing Intel N100 mini PC** (retro focus); later upgrade to a 680M-class mini PC (6800H/7735HS) via the same VESA mount |
 | Power | IEC inlet -> SFX 450-600 W -> everything (6i) | IEC inlet -> one 12 V 5 A adapter -> DC Y-splitter -> Beelink S12 Pro (12 V 3 A) + screen driver; amp on PC USB 5 V |
 | Cooling | 2x 92 mm exhaust on the upper back panel, GPU intake grille (6g) | passive low intake + high exhaust vents, optional 80/92 mm fan (6d-bis) |
@@ -21,7 +21,19 @@ Two cabinets share one design language: finger-jointed laser-cut shell, glued co
 | Hand-cut plywood | bottom (removable service hatch), hidden plates | same |
 | Open | touch yes/no (**depth 320 with fans inside: DECIDED**) | screen resolution (plug into a PC and read the native mode); mini PC vs Raspberry Pi 5 (retro only) |
 
-**Build A timing (user, 2026-11-29): parts to be bought in early 2028.** Don't buy PC parts early. Re-price and re-check the platform first:
+**Build A timing (user, 2026-12-07): finished for Christmas 2027** (replaces "parts in early 2028", 2026-11-29). Plan, working back from Saturday 25 December 2027:
+- **Until June 2027:** buy nothing. Optional, at leisure: settle the open layout choices (touch, depth and exhaust fans, power entry, bezel) and dry-run the SolidCraft -> laser SVG / print STL pipeline on a small part.
+- **July 2027: platform check.** Re-price; look for a mini PC or APU that runs Tiny Glade at 1080p (it would drop the riser, cradle, PSU and fans, and the depth). Decide ITX + GPU vs mini PC by the end of July: the cabinet's depth depends on it.
+- **August 2027: buy the parts that set dimensions** and lose little value: the 15.6" screen (touch or not), stick, buttons and encoder, speakers and amp, fans, riser. Measure them. Start watching used GPU prices.
+- **September 2027: model in SolidCraft** around the measured parts and a GPU envelope (<= 230 long, <= 135 tall, 2 slots). Buy the plywood, measure it, cut a fit coupon (glued fingers ~4.45, dry slots 4.375 for 5.1 ply).
+- **By mid-October 2027: buy the PC** (board, CPU, used GPU). Bench-test it at once, inside the return window; install the GK2000 software stack. Check the GPU in its printed cradle before the final prints.
+- **October to early November: cut and print**, sand and finish the panels.
+- **November: assemble and wire; software** (ES-DE, Steam, control mapping, covers). Black Friday (26 November 2027) only for extras, nothing on the critical path.
+- **1-15 December: burn-in and buffer.** GPU under load for 1-2 h with the back closed (temperatures, fan curve), pull the power cable mid-game, kid-test the controls.
+- **By 18 December:** done and hidden.
+- For scale: GK2000 went from concept (23 November 2026) to built (4-6 December 2026) with a working pipeline, so this plan has about 3x margin.
+
+Before buying, re-price and re-check the platform:
 - AM4 / DDR4 is end-of-life, so new B550 ITX boards may be scarce by then; used ones and used RX 6600-class cards should be cheaper.
 - RAM and SSD prices were ~2-4x normal in late 2026; check whether they have recovered.
 - A mini PC or APU strong enough for Tiny Glade at 1080p would remove the riser, the GPU cradle, the SFX PSU and the exhaust fans. If one exists by then, it could drop the cabinet depth, so decide this before cutting any panels.
@@ -49,7 +61,7 @@ Two cabinets share one design language: finger-jointed laser-cut shell, glued co
   - Used RX 6600 (~$180-200): **~$500-570**, about 2.5x a 680M.
 - **OS: Linux, probably Bazzite (user, 2026-11-26)**, so a Windows licence is worth nothing.
   - Bazzite's "Deck" image boots straight into Steam Gaming Mode, which suits a cabinet, and Steam Input maps the arcade controls.
-  - AMD graphics (680M, RX 6600) work best with it; avoid Nvidia.
+  - AMD graphics (680M, RX 6600) work best with it. Nvidia is fine too on current drivers (open kernel modules, 555+ for the gamescope session): the user's RTX 3080 runs Linux well (user, 2026-12-07).
   - Check that the mini PC's Wi-Fi chip has Linux support (MediaTek MT7921/7922 are fine).
 - Barebone mini PCs (no RAM, SSD or OS): e.g. Minisforum UM680 Slim (6800H), seen at ~$219-240 (2025 prices, may be stale), plus a DDR5 SO-DIMM 16 GB and an SSD. That comes out roughly the same as a complete unit; RAM prices have been volatile.
   - The user's DDR4 desktop sticks **cannot** go in a mini PC (they need DDR5 SO-DIMM). Reusing them is an ITX-only advantage.
@@ -258,6 +270,12 @@ Being considered instead of the mini PC. Concept drawing: `itx_fit.py` (side sec
   - Floor space under the card is free for the amp and screen driver.
   - Card candidates (user, 2026-11-26), checked against the rotated layout (card top at z ~150, so up to ~135 mm tall works; length up to ~230 mm):
     - **RX 6600** (preferred): about 132 W, 1x 8-pin, PCIe 4.0 x8 (wants B550). Sapphire Pulse 193 x 120 x 40 fits easily; ASRock Challenger ITX 179 x 124 x 40 is the most compact. Avoid long triple-fan models (Gigabyte Eagle ~280 mm).
+    - **Alternatives around $180-230 used (2026-12-07, rough mid-2026 prices from memory, re-check in 2028)**:
+      - RX 6600 XT / 6650 XT: +15-25 % over the RX 6600, 160-180 W, ~$170-200; only the compact models fit (PowerColor Fighter, ASRock Challenger ITX), many are 240-280 mm.
+      - RTX 3060 12 GB: +5-10 %, 12 GB, DLSS, 170 W, ~$180-210; Gigabyte Mini ITX 170 mm, Zotac Twin Edge 224 mm.
+      - RTX 3060 Ti: +35-40 %, DLSS, 200 W, ~$200-230; Zotac Twin Edge 225 mm. Best performance per dollar used, but ~70 W more heat than the 6600.
+      - RTX 4060: about 3060 Ti speed at 115 W, LP versions exist; likely ~$150-200 used by 2028, probably the best fit for the cabinet's heat budget.
+      - Skip the RX 5700 XT (225 W, old, often blowers) and Arc A750 (weaker under Linux).
     - **RX 580**: about 185 W, PCIe 3.0 x16. Sapphire Pulse 230 x 125 x 40 just fits (~10 mm to the side wall); Nitro+ models are too long. Roughly 2/3 of RX 6600 performance for more heat; Windows drivers are in AMD's legacy maintenance branch, while Linux Mesa is fine.
   - Note: with fans to the rear and the connector edge DOWN, the bracket would be on the RIGHT, far from the board, so do not use that orientation.
 - **Rejected (2026-11-26)**: rotating the board 90 deg so the slot sits at the bottom right. The I/O would face the floor, so the board would need lifting about 45 mm to leave room for plugs, which pushes its top edge (24-pin, often the RAM) to z ~225, where only ~40 mm of depth remains. The riser would still need a fold, because the slot would be vertical and the GPU socket horizontal.
@@ -474,6 +492,39 @@ the Voron's 350 bed even diagonally. The options, preferred first:
     checked against the ITX board, GPU, SFX PSU and fans, even if the woofer comes later.
 - Before buying: listen to GK2000 (PAM8403 + 3 W / 4 ohm boxed pair). If that is enough, same class for GK3000 in
   the largest size the strips take.
+
+## 6l. Controls revised (user, 2026-12-07)
+
+GK3000 only; GK2000 keeps the PinSim as it is.
+- **4-button diamond** instead of the 6-button arc (user: clearer, like a gamepad). It loses only the 6-button fighting
+  layout (Street Fighter, Darkstalkers, Capcom vs. SNK 2), and those still play with the shoulders as the extra attacks.
+  Label or colour the buttons like a pad.
+- **Shoulder buttons:** the pad's L/R plus L2/R2 for PS1 and the GameCube triggers. They double as **pinball flippers**
+  for the occasional pinball game (user, 2026-12-07), so one pair sits in the side panels, where pinball flippers are
+  (the PinSim's position), pressed with the index or middle fingers while holding the cabinet's sides. Which pair goes
+  there (L/R or L2/R2) is a mapping choice; the other pair goes on the front edge or as a second button per side.
+  Decide by mock-up. Pinball extras without more buttons: launch on a face button or the stick pulled down, nudge on
+  the analog stick.
+- **Analog main stick** with the same arcade shape (ball or oval top), so N64, analog PS1 games and GameCube steering
+  work without an extra pad. Known product: Ultimarc UltraStik 360 (~$59 in 2026, contactless, software-switchable 4/8-way
+  or analog, optional restrictor plates). It is its own USB device; free USB ports are no issue (user, 2026-12-07:
+  the ITX board has plenty), so it is the default choice. Games would see the stick and the button encoder as two
+  controllers: merge them into one virtual pad in software (InputPlumber / evsieve), part of the software setup.
+  Alternative if that proves fiddly: one encoder board for everything (Raspberry Pi Pico + GP2040-CE analog input) with
+  a stick that has raw analog (Hall) outputs. Check the stick's depth below the panel when buying (August 2027).
+- **Second stick: a second full-size analog arcade stick on the right (proposal, user idea 2026-12-07)**, so it also
+  serves a second player. Layout left to right: left stick, start/select (+ menu), 4-button diamond, right stick.
+  - One player: left hand on the left stick, right hand on the diamond; the right stick is the camera / C-stick
+    (GameCube, 3D Steam games, PS1 dual-analog games such as Ape Escape).
+  - Two players (split screen or shared screen, games that need a stick plus 1-2 buttons): player 1 = left stick +
+    start/select as buttons, player 2 = right stick + the diamond. Each player's stick is on the outside, the buttons
+    inside. Examples: Kirby Air Ride (stick + A), Mario Kart 64 / Double Dash (accelerate + item), Mario Party
+    minigames, Bomberman, Super Monkey Ball party games, Overcooked-style Steam games.
+  - Software: an InputPlumber profile per mode (one combined pad, or two pads), chosen per game from ES-DE or by a
+    hotkey.
+  - Check by mock-up: two kids side by side at the panel width, and where the trackball goes (it stays for
+    mouse-driven PC games such as Tiny Glade).
+- Start/select (and a menu/hotkey button) stay away from the action buttons.
 
 ## 6e. Engraving art direction (reference, 2026-11-24)
 
