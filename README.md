@@ -13,9 +13,16 @@ emulation (SNES, PlayStation) and light Steam games.
 | CAD | Onshape (FeatureScript) + Python | SolidCraft |
 | Folder | [`gk2000/`](gk2000) | [`gk3000/`](gk3000) |
 
-![GameKid 2000 render](gk2000/onshape/renders/v21_beauty_front.png)
+![GameKid 2000 bolted to its PinSim controller box](gk2000/renders/front.jpg)
 
-*Early render of GameKid 2000 docked behind its PinSim (the speaker grilles are now printed into the speaker mounts).*
+<p>
+<img src="gk2000/renders/player.jpg" width="32%" alt="Player view">
+<img src="gk2000/renders/side.jpg" width="32%" alt="Side view, with the handhold">
+<img src="gk2000/renders/inside.jpg" width="32%" alt="Inside, back panel removed">
+</p>
+
+*Blender renders of the final design (December 2026). Inside: the mini PC in its cradle on the floor, the screen
+stack on its carrier plate, the speaker mounts and the USB-C power inlet.*
 
 ## GameKid 2000
 
