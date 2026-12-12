@@ -1,0 +1,7 @@
+#!/bin/sh
+# Kiosk session started by greetd: gamescope on the built-in panel, running gamekid-frontend.
+# Its output goes to the journal (journalctl -t gamescope), not onto the text console behind it.
+# hide-content-type.so stops gamescope from setting HDMI "content type", which would force a
+# full modeset (a ~2.5 s blackout on the GameKid's HDMI board); see gk2000/software/hide-content-type.
+exec systemd-cat -t gamescope env LD_PRELOAD=/usr/local/lib/gamekid/hide-content-type.so \
+    gamescope --backend drm --fullscreen -- /usr/local/bin/gamekid-frontend

@@ -1,0 +1,58 @@
+#!/bin/bash
+# Rebuilds the single ES-DE system "games" from /etc/gamekid/games.conf: links to the listed games
+# in /games/roms/games (the full library stays in /games/library; a .m3u brings its discs and their .sbi files), one
+# launcher script per Steam or ScummVM game, a gamelist that tells ES-DE which emulator runs each
+# game, and artwork for new games (gamekid-fetch-media).
+# Then restarts ES-DE (gamekid-frontend starts it again).
+set -euo pipefail
+lib=/games/library roms=/games/roms list=/etc/gamekid/games.conf
+gamelist_dir=/home/gamekid/ES-DE/gamelists/games
+declare -A EMULATOR=([snes]=SNES [psx]=PlayStation [gba]="Game Boy Advance" [nds]="Nintendo DS" [steam]=Script [scummvm]=Script)
+
+xml_escape() { local s=${1//&/&amp;}; s=${s//</&lt;}; printf '%s' "${s//>/&gt;}"; }
+entry() {  # file name, display name, system
+    printf '  <game>\n    <path>./%s</path>\n    <name>%s</name>\n    <altemulator>%s</altemulator>\n  </game>\n' \
+        "$(xml_escape "$1")" "$(xml_escape "$2")" "${EMULATOR[$3]}"
+}
+
+out="$roms/games"
+rm -rf "$roms" && mkdir -p "$out"
+missing=0
+gamelist='<?xml version="1.0"?>\n<gameList>\n'
+while read -r system path; do
+    [[ -z $system || $system == \#* ]] && continue
+    if [[ -z ${EMULATOR[$system]+set} ]]; then echo "unknown system: $system" >&2; missing=1; continue; fi
+    if [[ $system == steam || $system == scummvm ]]; then
+        if [[ $system == steam ]]; then
+            read -r appid title <<<"$path"
+            command="gamekid-steam-run $appid"
+        else
+            read -r target _artwork_appid title <<<"$path"
+            command="scummvm $target"
+        fi
+        printf '#!/bin/sh\nexec %s\n' "$command" > "$out/$title.sh"
+        chmod 755 "$out/$title.sh"
+        gamelist+=$(entry "$title.sh" "$title" "$system")$'\n'
+        continue
+    fi
+    src="$lib/$path"
+    if [[ ! -e $src ]]; then echo "missing: $path" >&2; missing=1; continue; fi
+    file=$(basename "$src")
+    ln -s "$src" "$out/"
+    gamelist+=$(entry "$file" "$(sed -E 's/ \([^)]*\)//g; s/\.[^.]*$//' <<<"$file")" "$system")$'\n'
+    [[ $src == *.m3u ]] || continue
+    while IFS= read -r disc; do
+        disc=${disc%$'\r'}
+        [[ -z $disc || $disc == \#* ]] && continue
+        ln -s "$(dirname "$src")/$disc" "$out/"
+        sbi="$(dirname "$src")/${disc%.*}.sbi"  # LibCrypt subchannel data, read by the PS1 core
+        [[ -e $sbi ]] && ln -s "$sbi" "$out/"
+    done < "$src"
+done < "$list"
+install -d -o gamekid -g gamekid "$gamelist_dir"
+printf "$gamelist</gameList>\n" > "$gamelist_dir/gamelist.xml"
+chown gamekid:gamekid "$gamelist_dir/gamelist.xml"
+ls "$out"
+gamekid-fetch-media
+pkill -u gamekid -x es-de || true
+exit $missing

@@ -1,0 +1,10 @@
+[Unit]
+Description=Hourly GK2000 backup during the day
+
+[Timer]
+OnCalendar=*-*-* 8..20:00:00
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

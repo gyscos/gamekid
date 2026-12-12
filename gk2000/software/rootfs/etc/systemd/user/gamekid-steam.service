@@ -1,0 +1,8 @@
+[Unit]
+Description=Steam client, hidden, for the GameKid kiosk (started by gamekid-frontend)
+
+[Service]
+ExecStart=/usr/bin/steam -silent
+Nice=10
+Restart=on-failure
+RestartSec=10

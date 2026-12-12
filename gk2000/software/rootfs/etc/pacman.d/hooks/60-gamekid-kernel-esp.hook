@@ -1,0 +1,10 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/lib/modules/*/vmlinuz
+
+[Action]
+Description = Copying the kernel to the ESP for the Limine recovery menu...
+When = PostTransaction
+Exec = /usr/bin/install -m600 /boot/vmlinuz-linux /efi/vmlinuz-linux

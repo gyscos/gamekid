@@ -1,0 +1,13 @@
+[Unit]
+Description=Back up the GK2000 to the NAS (rustic)
+RequiresMountsFor=/mnt/nas-backups
+
+[Service]
+Type=oneshot
+# Progress bars become one log line per update when not on a terminal.
+Environment=RUSTIC_NO_PROGRESS=true
+# Never slow down a game.
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/bin/rustic backup
+ExecStart=/usr/bin/rustic forget

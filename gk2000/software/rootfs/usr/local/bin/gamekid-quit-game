@@ -1,0 +1,26 @@
+#!/bin/bash
+# Usage: gamekid-quit-game
+# Closes the running game so the screen returns to ES-DE:
+# - RetroArch gets SIGTERM, a normal quit: it writes the in-game save and the resume state.
+# - ScummVM gets SIGTERM, a normal quit. Progress since the game's last save (or ScummVM's
+#   autosave) is lost.
+# - A Steam game is stopped through the steam-runtime-supervisor that Steam starts it under
+#   (--terminate-when-signaled): on SIGTERM it terminates the whole game process tree, then kills
+#   what is left, as Steam's own "Exit game" does. Progress since the game's last save is lost.
+# Run by gamekid-pad when Select + Start is held.
+set -u
+
+steam_game_pattern="reaper SteamLaunch AppId="
+
+pkill -TERM -x retroarch
+pkill -TERM -x scummvm
+
+for reaper in $(pgrep -f "$steam_game_pattern"); do
+    supervisor=$(ps -o ppid= -p "$reaper" | tr -d ' ')
+    if [[ $(ps -o comm= -p "$supervisor") == steam-runtime-s* ]]; then
+        kill -TERM "$supervisor"
+    else
+        echo "no steam-runtime-supervisor above reaper $reaper, stopping the reaper instead" >&2
+        kill -TERM "$reaper"
+    fi
+done

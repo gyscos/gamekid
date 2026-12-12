@@ -1,0 +1,10 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = limine
+
+[Action]
+Description = Deploying Limine to the ESP...
+When = PostTransaction
+Exec = /usr/bin/install -m600 /usr/share/limine/BOOTX64.EFI /efi/EFI/limine/limine_x64.efi

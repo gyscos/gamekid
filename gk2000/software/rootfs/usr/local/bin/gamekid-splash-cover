@@ -1,0 +1,37 @@
+#!/bin/bash
+# Usage: gamekid-splash-cover ES_DE_LOG
+# Runs inside gamescope, just before ES-DE starts. Shows the boot splash as a gamescope external
+# overlay (splash-overlay: drawn 1:1 on top of every window) and returns once it is up, so ES-DE's
+# black window never shows while it loads. A background job removes the overlay once ES-DE has
+# drawn its first frame: ES-DE only flushes its log after the first frame of its main loop, so the
+# "Application startup time" line appearing in the log file marks that point. ES-DE renames the
+# previous run's log to es_log.txt.bak on start, so only a log file with a new inode counts.
+set -u
+log=$1
+splash=/usr/local/share/gamekid/splash.ppm # the Plymouth splash.png, 1024x600 (the screen size)
+window_class=splash-overlay
+map_timeout_s=5
+ready_timeout_s=60
+ready_line="Application startup time"
+# Leaves ES-DE time to load the visible cover art before the grid is uncovered.
+settle_s=0.5
+
+previous_log_inode=$(stat -c %i "$log" 2>/dev/null)
+
+/usr/local/lib/gamekid/splash-overlay "$splash" &
+overlay_pid=$!
+if ! timeout "$map_timeout_s" xdotool search --sync --onlyvisible --class "$window_class" >/dev/null; then
+    echo "splash overlay did not appear within ${map_timeout_s}s" >&2
+    kill "$overlay_pid"
+    exit 1
+fi
+
+(
+    for ((waited_ds = 0; waited_ds < ready_timeout_s * 10; waited_ds++)); do
+        log_inode=$(stat -c %i "$log" 2>/dev/null)
+        [[ -n $log_inode && $log_inode != "$previous_log_inode" ]] && grep -qs "$ready_line" "$log" && break
+        sleep 0.1
+    done
+    sleep "$settle_s"
+    kill "$overlay_pid"
+) </dev/null >/dev/null 2>&1 &

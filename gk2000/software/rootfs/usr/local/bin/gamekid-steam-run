@@ -1,0 +1,20 @@
+#!/bin/bash
+# Usage: gamekid-steam-run APPID
+# Starts a Steam game through the running Steam client and waits until the game exits,
+# so ES-DE treats it like any other game. Steam runs each game under
+# "reaper SteamLaunch AppId=<id> -- ...", which lives exactly as long as the game.
+set -euo pipefail
+appid=$1
+start_timeout_s=180
+pattern="reaper SteamLaunch AppId=$appid( |$)"
+
+setsid steam -silent "steam://rungameid/$appid" </dev/null >/dev/null 2>&1 &
+for ((waited_s = 0; waited_s < start_timeout_s; waited_s++)); do
+    pgrep -f "$pattern" >/dev/null && break
+    sleep 1
+done
+if ! pgrep -f "$pattern" >/dev/null; then
+    echo "Steam game $appid did not start within ${start_timeout_s}s" >&2
+    exit 1
+fi
+while pgrep -f "$pattern" >/dev/null; do sleep 2; done

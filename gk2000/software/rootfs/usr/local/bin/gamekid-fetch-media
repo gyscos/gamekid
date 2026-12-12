@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Fetches artwork for the games in /etc/gamekid/games.conf into ES-DE's media folder.
+
+ROMs get box art, screenshots, title screens and logos from the libretro-thumbnails repositories,
+matched by their No-Intro/Redump file names (falling back to the same title's USA or Europe release);
+their box art becomes a 2:3 portrait cover (the box over
+a blurred copy of itself) to match the grid tiles. Steam games get their cover, logo and hero image
+from the Steam client's local library cache. Existing images are kept; missing ones are reported.
+"""
+import io
+import pathlib
+import re
+import shutil
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from PIL import Image, ImageEnhance, ImageFilter
+
+GAMES_CONF = pathlib.Path("/etc/gamekid/games.conf")
+MEDIA_DIR = pathlib.Path("/home/gamekid/ES-DE/downloaded_media/games")
+STEAM_CACHE = pathlib.Path("/home/gamekid/.local/share/Steam/appcache/librarycache")
+NO_STEAM_ARTWORK = "-"  # in a scummvm line of GAMES_CONF, in place of a Steam app id
+OWNER = "gamekid"
+THUMBNAILS_URL = "https://raw.githubusercontent.com/libretro-thumbnails"
+# ES-DE system -> libretro-thumbnails repository
+THUMBNAIL_SYSTEMS = {
+    "snes": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    "psx": "Sony_-_PlayStation",
+    "gba": "Nintendo_-_Game_Boy_Advance",
+    "nds": "Nintendo_-_Nintendo_DS",
+}
+# ES-DE media folder -> libretro thumbnail folder
+THUMBNAIL_TYPES = {
+    "covers": "Named_Boxarts",
+    "screenshots": "Named_Snaps",
+    "titlescreens": "Named_Titles",
+    "marquees": "Named_Logos",
+}
+# ES-DE media folder -> Steam library cache file names, best first
+STEAM_IMAGES = {
+    "covers": ["library_600x900_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"],
+    "marquees": ["logo.png"],
+    "fanart": ["library_hero.jpg"],
+    "screenshots": ["library_hero.jpg"],
+}
+LIBRETRO_UNSAFE_CHARS = '&*/:`<>?\\|'
+DOWNLOAD_TIMEOUT_S = 30
+COVER_SIZE_PX = (600, 900)  # Steam's library cover size, 2:3
+COVER_BLUR_RADIUS_PX = 24
+COVER_BACKGROUND_BRIGHTNESS = 0.5
+
+
+def has_image(media_type: str, stem: str) -> bool:
+    return any((MEDIA_DIR / media_type).glob(f"{glob_escape(stem)}.*"))
+
+
+def glob_escape(text: str) -> str:
+    return "".join(f"[{c}]" if c in "*?[" else c for c in text)
+
+
+def save(data: bytes, media_type: str, stem: str, suffix: str) -> None:
+    folder = MEDIA_DIR / media_type
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{stem}{suffix}"
+    target.write_bytes(data)
+    for path in (MEDIA_DIR, folder, target):
+        shutil.chown(path, OWNER, OWNER)
+
+
+def portrait_cover(box_art: bytes) -> bytes:
+    """Returns the box art centred on a 2:3 canvas filled with a blurred, darkened copy of it (PNG)."""
+    box = Image.open(io.BytesIO(box_art)).convert("RGB")
+    width, height = COVER_SIZE_PX
+    fill_scale = max(width / box.width, height / box.height)
+    background = box.resize((round(box.width * fill_scale), round(box.height * fill_scale)))
+    left, top = (background.width - width) // 2, (background.height - height) // 2
+    background = background.crop((left, top, left + width, top + height))
+    background = background.filter(ImageFilter.GaussianBlur(COVER_BLUR_RADIUS_PX))
+    background = ImageEnhance.Brightness(background).enhance(COVER_BACKGROUND_BRIGHTNESS)
+    fit_scale = min(width / box.width, height / box.height)
+    box = box.resize((round(box.width * fit_scale), round(box.height * fit_scale)), Image.LANCZOS)
+    background.paste(box, ((width - box.width) // 2, (height - box.height) // 2))
+    out = io.BytesIO()
+    background.save(out, format="PNG")
+    return out.getvalue()
+
+
+def thumbnail_names(stem: str) -> list[str]:
+    """Names to look up in libretro-thumbnails: the exact release, then the title's USA and Europe releases."""
+    title = re.sub(r" \([^)]*\)", "", stem)
+    names = dict.fromkeys([stem, f"{title} (USA)", f"{title} (Europe)"])
+    return ["".join("_" if c in LIBRETRO_UNSAFE_CHARS else c for c in name) for name in names]
+
+
+def download_thumbnail(system: str, thumb_type: str, names: list[str]) -> bytes | None:
+    for name in names:
+        url = "/".join(
+            urllib.parse.quote(part)
+            for part in (THUMBNAIL_SYSTEMS[system], "master", thumb_type, f"{name}.png")
+        )
+        try:
+            with urllib.request.urlopen(f"{THUMBNAILS_URL}/{url}", timeout=DOWNLOAD_TIMEOUT_S) as reply:
+                return reply.read()
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+    return None
+
+
+def fetch_rom_media(system: str, rom_path: str) -> list[str]:
+    stem = pathlib.PurePath(rom_path).stem
+    names = thumbnail_names(stem)
+    missing = []
+    for media_type, thumb_type in THUMBNAIL_TYPES.items():
+        if has_image(media_type, stem):
+            continue
+        image = download_thumbnail(system=system, thumb_type=thumb_type, names=names)
+        if image is None:
+            missing.append(f"{stem}: {media_type}")
+            continue
+        if media_type == "covers":
+            image = portrait_cover(image)
+        save(image, media_type, stem, ".png")
+    return missing
+
+
+def fetch_steam_media(appid: str, title: str) -> list[str]:
+    cached = sorted((STEAM_CACHE / appid).rglob("*"))
+    missing = []
+    for media_type, names in STEAM_IMAGES.items():
+        if has_image(media_type, title):
+            continue
+        source = next((p for name in names for p in cached if p.name == name), None)
+        if source is None:
+            missing.append(f"{title}: {media_type}")
+            continue
+        save(source.read_bytes(), media_type, title, source.suffix)
+    return missing
+
+
+def main() -> int:
+    missing = []
+    for line in GAMES_CONF.read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        system, rest = line.split(maxsplit=1)
+        if system == "steam":
+            appid, title = rest.split(maxsplit=1)
+            missing += fetch_steam_media(appid=appid, title=title)
+        elif system == "scummvm":
+            _target, appid, title = rest.split(maxsplit=2)
+            if appid != NO_STEAM_ARTWORK:
+                missing += fetch_steam_media(appid=appid, title=title)
+        elif system in THUMBNAIL_SYSTEMS:
+            missing += fetch_rom_media(system=system, rom_path=rest)
+        else:
+            raise ValueError(f"unknown system in {GAMES_CONF}: {system}")
+    for item in missing:
+        print(f"no image: {item}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

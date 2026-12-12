@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs inside gamescope: gives the user manager gamescope's display, starts Steam hidden
+# at low priority (for Steam games and their updates), then runs ES-DE, restarting it
+# whenever it exits (so game list changes don't restart gamescope and Steam).
+# Each ES-DE start is covered by the boot splash until ES-DE has drawn its first frame
+# (gamekid-splash-cover).
+unset LD_PRELOAD
+systemctl --user import-environment DISPLAY WAYLAND_DISPLAY XDG_SESSION_TYPE GAMESCOPE_WAYLAND_DISPLAY
+systemctl --user start --no-block gamekid-steam.service
+while true; do
+    /usr/local/bin/gamekid-splash-cover "$HOME/ES-DE/logs/es_log.txt"
+    es-de --no-splash
+    sleep 1
+done

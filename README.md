@@ -49,7 +49,8 @@ back, every component held by a printed ASA part bolted through a panel face.
     Colours: red = inner cuts, green = outlines (cut last), blue = score, black fill = engrave.
   - `shell.step`, `docking.step`: STEP exports; `ref/`: placeholder bodies of the bought parts.
 - `gk2000/art/`: back-panel logo and engraving mockups.
-- [`gk2000/software/`](gk2000/software): boot splash and Plymouth theme for the planned Arch Linux + ES-DE setup.
+- [`gk2000/software/`](gk2000/software): the Arch Linux + ES-DE kiosk software and configuration, with a script
+  that deploys it to the GameKid.
 - `gk2000/concept_render.py`, `layout_plan.py`, `itx_fit.py`, `panel_art.py`: early concept tools for both
   cabinets.
 
@@ -64,4 +65,6 @@ Design notes and decisions so far, including the lessons from building GameKid 2
 ## License
 
 - Hardware (CAD, FeatureScript, STEP, STL, laser files, drawings, renders): [CERN-OHL-P-2.0](LICENSE-CERN-OHL-P).
-- Software (Python and shell scripts): [MIT](LICENSE-MIT).
+- Software (Python, shell and C, configuration files): [MIT](LICENSE-MIT), except
+  `gk2000/software/i915-infoframe-fastset/i915-infoframe-fastset.patch`, a change to the Linux kernel, which is
+  under the kernel's GPL-2.0.

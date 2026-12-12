@@ -1,0 +1,52 @@
+# GameKid 2000 software
+
+Arch Linux kiosk on the Beelink mini-PC: greetd logs `gamekid` straight into gamescope, which runs
+ES-DE with the boot splash kept on screen until ES-DE's game list is drawn. Retro games run in
+RetroArch, the Humongous games in ScummVM, and a few Steam games through a hidden Steam client.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `rootfs/` | Every file the GameKid has that differs from a stock Arch install, at its place on disk |
+| `deploy` | Installs all of this onto the GameKid; `deploy --check gk2000` lists what differs |
+| `packages.txt` | Explicitly installed packages; `repo` ones come from AURCache |
+| `plymouth/gamekid/` | Boot splash theme; its `splash.png` also covers ES-DE's start |
+| `splash-overlay/` | Shows the splash over gamescope until ES-DE has drawn (`gamekid-splash-cover`) |
+| `hide-content-type/` | Keeps gamescope from setting the HDMI content type, which would blank the screen |
+| `i915-infoframe-fastset/` | Intel graphics driver patch: no screen blackout when the driver takes over at boot |
+| `splash.py` | Generates the splash image |
+| `dump_windows.sh` | Backup of the original Windows install, made before wiping it |
+
+The scripts in `rootfs/usr/local/bin` each start with what they do. The main ones:
+
+- `gamekid-pad`: presents the PinSim's encoder as an Xbox 360 pad with the GameKid's button layout.
+  Holding Select + Start for 2 s runs `gamekid-quit-game`, which closes whatever game is running.
+- `gamekid-link-roms`: builds ES-DE's game list from `/etc/gamekid/games.conf`.
+
+## Changing things
+
+Edit the files here, then `./deploy gk2000`. It copies what changed, applies it (systemd, udev,
+`gamekid-pad`, boot image) and says what still needs a reboot. When something was changed on the
+GameKid itself (for example a setting in an emulator's menu), `./deploy --check gk2000` shows it:
+copy the file back here, or the next deploy reverts it.
+
+Adding a game: add a line to `rootfs/etc/gamekid/games.conf`, deploy, then run `gamekid-link-roms`
+on the GameKid (it restarts ES-DE).
+
+## Kernel updates
+
+The patched graphics driver is built for one kernel release, so `linux` is in `IgnorePkg` and
+kernel updates are done by hand, together with a rebuild of the driver; see
+`i915-infoframe-fastset/deploy`. A new kernel without it still works, with the boot blackout back.
+
+## Not in this repository
+
+- Secrets: the Wi-Fi passphrase (`/var/lib/iwd`), the backup repository password
+  (`/etc/rustic/password`; a copy is on freyja), the SSH host keys.
+- Game files, BIOS files (`~/.config/retroarch/system`) and saves. Saves are backed up hourly with
+  rustic (`backup.timer`), and snapper snapshots `/home` every hour.
+- The ES-DE theme (art-book-next, installed with ES-DE's theme downloader) and the artwork that
+  `gamekid-fetch-media` downloads.
+- `etc/fstab` and `etc/kernel/cmdline` are here for reference but not deployed: they hold the
+  GameKid's disk UUIDs.

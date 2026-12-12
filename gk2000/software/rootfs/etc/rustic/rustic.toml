@@ -1,0 +1,28 @@
+# GK2000 backup into its own repository on the NAS (backups/gk2000), run by backup.timer.
+# Restoring needs the password file; a copy is on freyja in /etc/rustic/gk2000.password.
+[repository]
+repository = "/mnt/nas-backups/rustic"
+password-file = "/etc/rustic/password"
+
+[forget]
+prune = true
+keep-within-hourly = "2d"
+keep-daily = 14
+keep-weekly = 10
+keep-monthly = 24
+
+# Each btrfs subvolume is its own filesystem, so one-file-system keeps "/" from walking
+# into /games (library is on the NAS; Steam can re-download), the snapper snapshots,
+# the package cache, /tmp and the NAS mounts. The subvolumes worth keeping are listed.
+[[backup.snapshots]]
+sources = ["/", "/home", "/var/log", "/efi"]
+one-file-system = true
+globs = [
+    "!/var/lib/iwd",  # Wi-Fi passphrase stays on this machine only
+    "!/root/.cache",
+    "!/home/*/.cache",
+    "!/home/gamekid/.local/share/Steam/steamapps/common",
+    "!/home/gamekid/.local/share/Steam/steamapps/shadercache",
+    "!/home/gamekid/.local/share/Steam/steamapps/downloading",
+    "!/home/gamekid/.local/share/Steam/steamapps/temp",
+]

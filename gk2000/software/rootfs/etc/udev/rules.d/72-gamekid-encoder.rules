@@ -1,0 +1,5 @@
+# The PinSim's DragonRise encoder is read only by gamekid-pad (root), which re-exposes it as an
+# Xbox 360 pad with the GameKid button layout. Hiding the raw device from the seat user keeps
+# games from seeing two pads and binding player 1 to the raw one, which is grabbed and silent.
+# Runs before 73-seat-late.rules, which turns the uaccess tag into an ACL.
+SUBSYSTEM=="input", ATTRS{idVendor}=="0079", ATTRS{idProduct}=="0006", TAG-="uaccess", MODE="0600"

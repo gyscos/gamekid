@@ -1,0 +1,10 @@
+[Unit]
+Description=PinSim controls as a virtual Xbox 360 pad
+
+[Service]
+ExecStart=/usr/local/bin/gamekid-pad
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

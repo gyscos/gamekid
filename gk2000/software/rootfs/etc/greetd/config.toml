@@ -1,0 +1,11 @@
+# GameKid kiosk: log gamekid straight into ES-DE at boot, and again whenever the session ends.
+[terminal]
+vt = 1
+
+[initial_session]
+command = "/usr/local/bin/gamekid-session"
+user = "gamekid"
+
+[default_session]
+command = "/usr/local/bin/gamekid-session"
+user = "gamekid"

@@ -1,10 +1,39 @@
 # Static splash: splash.png scaled to fit the screen, centred, the margins filled with the sky's top colour.
+# The layout runs from the refresh callback, because at boot the script can start before Plymouth
+# knows the screen size (the window is then 1x1, and scaling the image to it fails), and the screen
+# can change when i915 replaces the firmware framebuffer.
 Window.SetBackgroundTopColor(0.118, 0.078, 0.275);
 Window.SetBackgroundBottomColor(0.098, 0.039, 0.176);
 
 image = Image("splash.png");
-scale = Math.Min(Window.GetWidth() / image.GetWidth(), Window.GetHeight() / image.GetHeight());
-scaled = image.Scale(image.GetWidth() * scale, image.GetHeight() * scale);
-sprite = Sprite(scaled);
-sprite.SetX(Window.GetX() + (Window.GetWidth() - scaled.GetWidth()) / 2);
-sprite.SetY(Window.GetY() + (Window.GetHeight() - scaled.GetHeight()) / 2);
+sprite = Sprite();
+min_screen_px = 64;
+laid_out_width = 0;
+laid_out_height = 0;
+
+fun layout() {
+    width = Window.GetWidth();
+    height = Window.GetHeight();
+    if (width < global.min_screen_px || height < global.min_screen_px)
+        return;
+    if (width == global.laid_out_width && height == global.laid_out_height)
+        return;
+    scale = Math.Min(width / image.GetWidth(), height / image.GetHeight());
+    global.scaled = image.Scale(image.GetWidth() * scale, image.GetHeight() * scale);
+    sprite.SetX(Window.GetX() + (width - global.scaled.GetWidth()) / 2);
+    sprite.SetY(Window.GetY() + (height - global.scaled.GetHeight()) / 2);
+    global.laid_out_width = width;
+    global.laid_out_height = height;
+}
+
+fun refresh() {
+    layout();
+    # A display added while the splash is up (i915 replacing the firmware framebuffer, same size)
+    # only gets the changed areas drawn, which leaves out an unchanged sprite. Setting the image
+    # every frame marks the sprite for redraw, so every display shows it.
+    if (global.scaled)
+        sprite.SetImage(global.scaled);
+}
+
+Plymouth.SetRefreshFunction(refresh);
+refresh();

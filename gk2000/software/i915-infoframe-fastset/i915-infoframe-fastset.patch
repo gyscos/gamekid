@@ -1,0 +1,67 @@
+diff --git a/drivers/gpu/drm/i915/display/intel_display.c b/drivers/gpu/drm/i915/display/intel_display.c
+index 7f1f5a1..5214abf 100644
+--- a/drivers/gpu/drm/i915/display/intel_display.c
++++ b/drivers/gpu/drm/i915/display/intel_display.c
+@@ -5493,11 +5493,25 @@ intel_pipe_config_compare(const struct intel_crtc_state *current_config,
+ 	if (current_config->vrr.enable || pipe_config->vrr.enable)
+ 		exclude_infoframes |= intel_hdmi_infoframe_enable(DP_SDP_ADAPTIVE_SYNC);
+ 
++	/*
++	 * GCP, AVI, SPD and vendor infoframes are rewritten on the live pipe in a fastset
++	 * (intel_hdmi_fastset_infoframes()), so a difference in them, such as between the
++	 * firmware's HDMI output and the driver's, doesn't force a full modeset.
++	 */
++	if (fastset)
++		exclude_infoframes |=
++			intel_hdmi_infoframe_enable(HDMI_PACKET_TYPE_GENERAL_CONTROL) |
++			intel_hdmi_infoframe_enable(HDMI_INFOFRAME_TYPE_AVI) |
++			intel_hdmi_infoframe_enable(HDMI_INFOFRAME_TYPE_SPD) |
++			intel_hdmi_infoframe_enable(HDMI_INFOFRAME_TYPE_VENDOR);
++
+ 	PIPE_CONF_CHECK_X_WITH_MASK(infoframes.enable, ~exclude_infoframes);
+-	PIPE_CONF_CHECK_X(infoframes.gcp);
+-	PIPE_CONF_CHECK_INFOFRAME(avi);
+-	PIPE_CONF_CHECK_INFOFRAME(spd);
+-	PIPE_CONF_CHECK_INFOFRAME(hdmi);
++	if (!fastset) {
++		PIPE_CONF_CHECK_X(infoframes.gcp);
++		PIPE_CONF_CHECK_INFOFRAME(avi);
++		PIPE_CONF_CHECK_INFOFRAME(spd);
++		PIPE_CONF_CHECK_INFOFRAME(hdmi);
++	}
+ 	if (!fastset) {
+ 		PIPE_CONF_CHECK_INFOFRAME(drm);
+ 		PIPE_CONF_CHECK_DP_AS_SDP(as_sdp);
+diff --git a/drivers/gpu/drm/i915/display/intel_hdmi.c b/drivers/gpu/drm/i915/display/intel_hdmi.c
+index 8a019d3..3304f10 100644
+--- a/drivers/gpu/drm/i915/display/intel_hdmi.c
++++ b/drivers/gpu/drm/i915/display/intel_hdmi.c
+@@ -1235,6 +1235,28 @@ void intel_hdmi_fastset_infoframes(struct intel_encoder *encoder,
+ 					    crtc_state->cpu_transcoder);
+ 	u32 val = intel_de_read(display, reg);
+ 
++	/*
++	 * Rewrite the GCP, AVI, SPD and vendor infoframes on the live pipe: intel_pipe_config_compare()
++	 * lets a fastset change them. Each data write briefly disables and re-enables its own DIP.
++	 */
++	val &= ~(VIDEO_DIP_ENABLE_GCP_HSW | VIDEO_DIP_ENABLE_AVI_HSW |
++		 VIDEO_DIP_ENABLE_SPD_HSW | VIDEO_DIP_ENABLE_VS_HSW);
++	if (intel_hdmi_set_gcp_infoframe(encoder, crtc_state, conn_state))
++		val |= VIDEO_DIP_ENABLE_GCP_HSW;
++	intel_de_write(display, reg, val);
++	intel_de_posting_read(display, reg);
++
++	intel_write_infoframe(encoder, crtc_state,
++			      HDMI_INFOFRAME_TYPE_AVI,
++			      &crtc_state->infoframes.avi);
++	intel_write_infoframe(encoder, crtc_state,
++			      HDMI_INFOFRAME_TYPE_SPD,
++			      &crtc_state->infoframes.spd);
++	intel_write_infoframe(encoder, crtc_state,
++			      HDMI_INFOFRAME_TYPE_VENDOR,
++			      &crtc_state->infoframes.hdmi);
++	val = intel_de_read(display, reg);
++
+ 	if ((crtc_state->infoframes.enable &
+ 		intel_hdmi_infoframe_enable(HDMI_INFOFRAME_TYPE_DRM)) == 0 &&
+ 			(val & VIDEO_DIP_ENABLE_DRM_GLK) == 0)

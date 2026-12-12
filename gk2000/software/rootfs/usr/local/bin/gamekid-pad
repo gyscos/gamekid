@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Presents the GameKid's PinSim controls as a virtual Xbox 360 pad.
+
+The Mini PinSim's buttons and stick are wired to a DragonRise USB encoder (0079:0006), which
+reports generic joystick buttons. ES-DE, RetroArch, Steam and the games all know the Xbox 360
+layout, so mapping once here replaces a button setup in each of them. The encoder is grabbed, so
+programs only see the virtual pad. Its Z axis is not wired and jitters, so it is dropped.
+
+Holding Select + Start for QUIT_HOLD_S closes the running game (QUIT_COMMAND), so any game can be
+left without a keyboard or Guide button. A quick Select + Start still reaches the game, and quits
+RetroArch.
+
+Runs as root (systemd gamekid-pad.service); waits for the encoder and survives unplugging it.
+"""
+
+import logging
+import select
+import subprocess
+import time
+
+import evdev
+from evdev import AbsInfo, UInput
+from evdev import ecodes as e
+
+ENCODER_VENDOR = 0x0079
+ENCODER_PRODUCT = 0x0006
+RESCAN_INTERVAL_S = 1.0
+QUIT_COMBO = frozenset({e.BTN_SELECT, e.BTN_START})  # virtual pad buttons
+QUIT_HOLD_S = 2.0
+QUIT_COMMAND = "/usr/local/bin/gamekid-quit-game"
+
+# Encoder button -> Xbox button. The right-hand panel has 3 columns of 2 buttons (the left column
+# set lower); the flippers are on the side panels, select/start left of the stick.
+BUTTONS = {
+    e.BTN_TRIGGER: e.BTN_A,  # right panel, column 1, bottom
+    e.BTN_THUMB2: e.BTN_X,  # column 1, top
+    e.BTN_THUMB: e.BTN_B,  # column 2, bottom
+    e.BTN_TOP: e.BTN_Y,  # column 2, top
+    e.BTN_BASE: e.BTN_TL,  # left flipper
+    e.BTN_BASE2: e.BTN_TR,  # right flipper
+    e.BTN_BASE3: e.BTN_START,  # right one of the two buttons left of the stick
+    e.BTN_BASE4: e.BTN_SELECT,  # left one of the two
+}
+# Encoder button -> Xbox analog trigger, fully pressed or released.
+TRIGGERS = {
+    e.BTN_PINKIE: e.ABS_RZ,  # column 3, bottom: right trigger
+    e.BTN_TOP2: e.ABS_Z,  # column 3, top: left trigger
+}
+# Encoder stick axis (digital: 0, 127 or 255) -> Xbox left stick.
+STICK = {e.ABS_X: e.ABS_X, e.ABS_Y: e.ABS_Y}
+ENCODER_AXIS_MAX = 255
+TRIGGER_MAX = 255
+STICK_MIN = -32768
+STICK_MAX = 32767
+
+# Same capabilities, name and ids as the kernel's xpad driver gives a wired Xbox 360 pad, so
+# SDL (ES-DE, RetroArch, Steam games) applies its built-in Xbox 360 mapping.
+STICK_INFO = AbsInfo(value=0, min=STICK_MIN, max=STICK_MAX, fuzz=16, flat=128, resolution=0)
+TRIGGER_INFO = AbsInfo(value=0, min=0, max=TRIGGER_MAX, fuzz=0, flat=0, resolution=0)
+HAT_INFO = AbsInfo(value=0, min=-1, max=1, fuzz=0, flat=0, resolution=0)
+XBOX360_CAPABILITIES = {
+    e.EV_KEY: [
+        e.BTN_A, e.BTN_B, e.BTN_X, e.BTN_Y, e.BTN_TL, e.BTN_TR,
+        e.BTN_SELECT, e.BTN_START, e.BTN_MODE, e.BTN_THUMBL, e.BTN_THUMBR,
+    ],
+    e.EV_ABS: [
+        (e.ABS_X, STICK_INFO), (e.ABS_Y, STICK_INFO), (e.ABS_Z, TRIGGER_INFO),
+        (e.ABS_RX, STICK_INFO), (e.ABS_RY, STICK_INFO), (e.ABS_RZ, TRIGGER_INFO),
+        (e.ABS_HAT0X, HAT_INFO), (e.ABS_HAT0Y, HAT_INFO),
+    ],
+}
+XBOX360_IDS = dict(name="Microsoft X-Box 360 pad", vendor=0x045E, product=0x028E, version=0x110, bustype=e.BUS_USB)
+
+logger = logging.getLogger("gamekid-pad")
+
+
+def find_encoder() -> evdev.InputDevice | None:
+    for path in evdev.list_devices():
+        device = evdev.InputDevice(path)
+        if device.info.vendor == ENCODER_VENDOR and device.info.product == ENCODER_PRODUCT:
+            return device
+        device.close()
+    return None
+
+
+def stick_value(encoder_value: int) -> int:
+    """Scales an encoder axis value (0..255, centre 127) to the Xbox stick range."""
+    if encoder_value == ENCODER_AXIS_MAX // 2:
+        return 0
+    return STICK_MIN + (STICK_MAX - STICK_MIN) * encoder_value // ENCODER_AXIS_MAX
+
+
+class ComboHold:
+    """Tracks how long QUIT_COMBO has been held; fires once per hold."""
+
+    def __init__(self) -> None:
+        self.held: set[int] = set()
+        self.deadline: float | None = None  # time.monotonic() at which the hold counts
+        self.has_fired = False
+
+    def update(self, button: int, is_pressed: bool) -> None:
+        if is_pressed:
+            self.held.add(button)
+        else:
+            self.held.discard(button)
+        if not QUIT_COMBO <= self.held:
+            self.deadline = None
+            self.has_fired = False
+        elif self.deadline is None and not self.has_fired:
+            self.deadline = time.monotonic() + QUIT_HOLD_S
+
+    def timeout_s(self) -> float | None:
+        """Seconds until the hold counts, or None while the combo isn't held."""
+        if self.deadline is None:
+            return None
+        return max(0.0, self.deadline - time.monotonic())
+
+    def fire(self) -> None:
+        self.deadline = None
+        self.has_fired = True
+
+
+def quit_game() -> None:
+    logger.info("Select + Start held: running %s", QUIT_COMMAND)
+    subprocess.Popen([QUIT_COMMAND])  # not waited for: the pad keeps forwarding meanwhile
+
+
+def forward(encoder: evdev.InputDevice, pad: UInput) -> None:
+    """Translates the encoder's events to the pad until the encoder disappears (raises OSError)."""
+    combo = ComboHold()
+    while True:
+        is_readable, _, _ = select.select([encoder.fd], [], [], combo.timeout_s())
+        if not is_readable:
+            combo.fire()
+            quit_game()
+            continue
+        for event in encoder.read():
+            if event.type == e.EV_SYN and event.code == e.SYN_REPORT:
+                pad.syn()
+            elif event.type == e.EV_KEY and event.code in BUTTONS:
+                button = BUTTONS[event.code]
+                pad.write(e.EV_KEY, button, event.value)
+                combo.update(button, is_pressed=event.value != 0)
+            elif event.type == e.EV_KEY and event.code in TRIGGERS:
+                pad.write(e.EV_ABS, TRIGGERS[event.code], TRIGGER_MAX if event.value else 0)
+            elif event.type == e.EV_ABS and event.code in STICK:
+                pad.write(e.EV_ABS, STICK[event.code], stick_value(event.value))
+
+
+def serve(encoder: evdev.InputDevice) -> None:
+    """Presents the encoder as a virtual pad for as long as it stays plugged in."""
+    with UInput(XBOX360_CAPABILITIES, **XBOX360_IDS) as pad:
+        encoder.grab()
+        logger.info("Forwarding %s to %s", encoder.path, pad.device.path)
+        try:
+            forward(encoder, pad)
+        except OSError:
+            logger.info("Encoder %s disappeared", encoder.path)
+        finally:
+            encoder.close()
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    while True:
+        encoder = find_encoder()
+        if encoder is None:
+            time.sleep(RESCAN_INTERVAL_S)
+            continue
+        serve(encoder)
+
+
+if __name__ == "__main__":
+    main()

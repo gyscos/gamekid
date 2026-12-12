@@ -1,0 +1,110 @@
+#!/bin/bash
+# Usage: deploy [--check] HOST
+# Installs the GameKid 2000's software and configuration from this folder onto HOST (as root over
+# ssh), then applies what changed: reloads systemd and udev, restarts gamekid-pad, rebuilds the
+# boot image. With --check, only lists the files that differ between this folder and HOST.
+#
+# What gets installed:
+#   rootfs/ (except home/gamekid)  -> /            root-owned
+#   rootfs/home/gamekid            -> /home/gamekid owned by gamekid
+#   plymouth/gamekid               -> /usr/share/plymouth/themes/gamekid
+#   hide-content-type, splash-overlay (built here) -> /usr/local/lib/gamekid
+#   splash.ppm (from the Plymouth splash)          -> /usr/local/share/gamekid
+# Nothing is deleted on HOST. The patched i915 is deployed separately
+# (i915-infoframe-fastset/deploy), as it is built per kernel release.
+#
+# Not here, and never to be committed: the Wi-Fi passphrase (/var/lib/iwd), the backup password
+# (/etc/rustic/password), the SSH host keys.
+# Left out of the install: etc/fstab and etc/kernel/cmdline hold disk UUIDs; the copies here are
+# the GK2000's, as a reference for a reinstall.
+#
+# Needs here: rsync, gcc, pkg-config + libdrm, libX11, ImageMagick. On HOST: rsync.
+# Builds in ./build (not committed), or in $DEPLOY_BUILD_DIR.
+set -euo pipefail
+
+mode=install
+if [[ ${1:-} == --check ]]; then
+    mode=check
+    shift
+fi
+host=${1:?usage: deploy [--check] HOST}
+here=$(dirname "$(realpath "$0")")
+stage=${DEPLOY_BUILD_DIR:-$here/build}/stage
+user=gamekid
+per_install_files=(etc/fstab etc/kernel/cmdline)
+
+build_stage() {
+    rm -rf "$stage"
+    mkdir -p "$stage/usr/local/lib/gamekid" "$stage/usr/local/share/gamekid" "$stage/usr/share/plymouth/themes"
+    rsync -a --exclude=/home "$here/rootfs/" "$stage/"
+    cp -r "$here/plymouth/gamekid" "$stage/usr/share/plymouth/themes/"
+    gcc -shared -fPIC -O2 -Wall -o "$stage/usr/local/lib/gamekid/hide-content-type.so" \
+        "$here/hide-content-type/hide-content-type.c" $(pkg-config --cflags libdrm)
+    cc -O2 -Wall -Wextra -o "$stage/usr/local/lib/gamekid/splash-overlay" \
+        "$here/splash-overlay/splash-overlay.c" -lX11
+    magick "$here/plymouth/gamekid/splash.png" -depth 8 "ppm:$stage/usr/local/share/gamekid/splash.ppm"
+}
+
+# Copies the files that differ and prints their paths (relative to destination). Permissions of
+# existing files and directories on HOST are kept (e.g. /home/gamekid, /etc/rustic stay private);
+# new files get the source's.
+sync_tree() {  # source destination rsync_options...
+    local source=$1 destination=$2
+    shift 2
+    local excludes=()
+    for file in "${per_install_files[@]}"; do excludes+=(--exclude="/$file"); done
+    rsync -rl --no-perms --executability --checksum --itemize-changes "${excludes[@]}" "$@" \
+        "$source/" "root@$host:$destination/" | sed -nE 's/^[<>ch.]f[^ ]* //p'
+}
+
+report_missing_packages() {
+    local missing
+    missing=$(grep -v '^#' "$here/packages.txt" | cut -d' ' -f1 |
+        ssh "root@$host" 'xargs pacman -T' || true)
+    [[ -z $missing ]] || echo "packages from packages.txt missing on $host: $missing"
+}
+
+# Applies the changes that need more than a file copy. Paths are relative to /.
+apply() {  # changed paths, one per line
+    local changed=$1
+    local -a remote=()
+    grep -q '^etc/systemd/system/' <<<"$changed" && remote+=("systemctl daemon-reload")
+    grep -q '^etc/systemd/user/' <<<"$changed" && remote+=("systemctl --user -M $user@ daemon-reload")
+    grep -q '^etc/udev/' <<<"$changed" &&
+        remote+=("udevadm control --reload && udevadm trigger --subsystem-match=input --action=change")
+    remote+=("systemctl enable --quiet gamekid-pad.service backup.timer greetd.service")
+    grep -qE '^usr/local/bin/gamekid-pad$|^etc/systemd/system/gamekid-pad' <<<"$changed" &&
+        remote+=("systemctl restart gamekid-pad")
+    if grep -qE '^etc/(mkinitcpio|plymouth)|^usr/share/plymouth/' <<<"$changed"; then
+        remote+=("mkinitcpio -P >/dev/null && cp /efi/EFI/Linux/gamekid.efi /efi/EFI/BOOT/BOOTX64.EFI")
+    fi
+    local command
+    for command in "${remote[@]}"; do
+        echo "+ $command"
+        ssh "root@$host" "bash -c '$command'"
+    done
+    if grep -qE '^(usr/local/bin/gamekid-(session|frontend|splash-cover)|usr/local/lib/gamekid/|etc/greetd/)' <<<"$changed"; then
+        echo "The kiosk session changed: it applies at the next reboot (or systemctl restart greetd, which also stops Steam)."
+    fi
+    if grep -q '^home/' <<<"$changed"; then
+        echo "Settings files in /home/$user changed: an emulator or ES-DE that was running keeps its old settings,"
+        echo "and may write them back when it exits."
+    fi
+}
+
+build_stage
+if [[ $mode == check ]]; then
+    {
+        sync_tree "$stage" "" --dry-run
+        sync_tree "$here/rootfs/home/$user" "/home/$user" --dry-run | sed "s|^|home/$user/|"
+    } | sed 's/^/differs: /'
+    report_missing_packages
+    exit 0
+fi
+changed=$(
+    sync_tree "$stage" ""
+    sync_tree "$here/rootfs/home/$user" "/home/$user" --chown="$user:$user" | sed "s|^|home/$user/|"
+)
+[[ -z $changed ]] || sed 's/^/installed: /' <<<"$changed"
+apply "$changed"
+report_missing_packages

@@ -1,0 +1,74 @@
+#!/bin/bash
+# Usage: build KERNEL_RELEASE WORK_DIR   (deploy runs it for the GameKid's kernel)
+#   e.g. build 7.3.8-arch1-1 /mnt/cargo-target/gk2000-i915
+# Builds the Intel i915 module for an Arch Linux kernel release with i915-infoframe-fastset.patch
+# and prints the path of the result, WORK_DIR/out/<KERNEL_RELEASE>/i915.ko.zst. ./deploy installs
+# it on the GameKid.
+#
+# The patch lets i915 take over the firmware's HDMI output with a fastset even though the
+# firmware's infoframes differ from the driver's, so the GameKid's HDMI board never loses the
+# signal (the full modeset blanks it for up to ~2.6 s). Kernels without the module just use the
+# stock i915 and get that blackout back.
+#
+# Needs: curl, bsdtar, git, make, gcc, zstd. Downloads the linux-headers package of that release
+# and a sparse checkout of Arch's kernel tree at the matching tag.
+set -euo pipefail
+
+release=$1        # uname -r, e.g. 7.3.8-arch1-1
+work=$2
+patch=$(realpath "$(dirname "$0")/i915-infoframe-fastset.patch")
+
+# 7.3.8-arch1-1 -> package version 7.3.8.arch1-1 and git tag v7.3.8-arch1
+upstream_and_arch=${release%-*}            # 7.3.8-arch1
+pkgver=${upstream_and_arch/-/.}-${release##*-}
+tag=v$upstream_and_arch
+headers_pkg=linux-headers-$pkgver-x86_64.pkg.tar.zst
+archive_url=https://archive.archlinux.org/packages/l/linux-headers/$headers_pkg
+
+mkdir -p "$work"
+cd "$work"
+
+if [[ ! -e $headers_pkg ]]; then
+    curl -fsSL --retry 5 --retry-all-errors -o "$headers_pkg.part" "$archive_url"
+    mv "$headers_pkg.part" "$headers_pkg"
+fi
+rm -rf "headers-$release"
+mkdir "headers-$release"
+bsdtar -xf "$headers_pkg" -C "headers-$release"
+build=$work/headers-$release/usr/lib/modules/$release/build
+
+if [[ ! -d src-$tag ]]; then
+    git clone --quiet --depth 1 --branch "$tag" --filter=blob:none --sparse \
+        https://github.com/archlinux/linux.git "src-$tag"
+    git -C "src-$tag" sparse-checkout set drivers/gpu/drm drivers/platform/x86 include/drm
+fi
+git -C "src-$tag" checkout --quiet -- .
+git -C "src-$tag" apply "$patch"
+
+# The headers package lacks the driver sources and some private headers that i915 includes.
+# The driver is built inside the headers tree, as its trace headers use tree-relative paths.
+(
+    cd "src-$tag"
+    find drivers/platform/x86 drivers/gpu/drm -name '*.h' -not -path 'drivers/gpu/drm/i915/*' |
+        while read -r header; do
+            [[ -e $build/$header ]] && continue
+            mkdir -p "$build/$(dirname "$header")"
+            cp "$header" "$build/$header"
+        done
+    cp -r drivers/gpu/drm/i915 "$build/drivers/gpu/drm/"
+)
+make -C "$build" M=drivers/gpu/drm/i915 -j"$(nproc)" modules >"$work/build-$release.log" 2>&1 ||
+    { tail -20 "$work/build-$release.log" >&2; exit 1; }
+
+vermagic=$(modinfo -F vermagic "$build/drivers/gpu/drm/i915/i915.ko")
+if [[ $vermagic != "$release "* ]]; then
+    echo "built module has vermagic '$vermagic', expected $release" >&2
+    exit 1
+fi
+
+out=$work/out/$release
+mkdir -p "$out"
+cp "$build/drivers/gpu/drm/i915/i915.ko" "$out/i915.ko"
+strip --strip-debug "$out/i915.ko"
+zstd -q -f -19 --rm "$out/i915.ko" -o "$out/i915.ko.zst"
+echo "$out/i915.ko.zst"
