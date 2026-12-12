@@ -86,8 +86,7 @@ after the coupon). `install_check.py`: 0 problems.
 - **Part labels**: `label_parts.py` debosses the part ID (the file stem's first field) 0.4 mm into a hidden flat
   face of each print STEP. It uses the bed face, except where the bed face is small (under ~700 mm2) and another hidden face
   fits a label >= 4.5 (`INSTALLED_FACES`, 2026-12-01): P2B on the ledge top (6), P2F on the side-wall glue face (7),
-  P6 on its back face (4.5), P7a on its U6 face, P8L / P8R / P8C on the lower end of the U3 leg (4.5). P7b (138 mm2)
-  has no such face and keep the bed label (4.0). **Unique IDs** (user, 2026-12-01): every distinct shape has its own: mirror pairs L / R
+  P6 on its back face (4.5), P7 on its rear face (6, from `p7_inlet.py`), P8L / P8R / P8C on the lower end of the U3 leg (4.5). **Unique IDs** (user, 2026-12-01): every distinct shape has its own: mirror pairs L / R
   (P8L / P8R, P4L / P4R; P10 is symmetric, so one model, printed twice and turned 180 deg for the right side), family members a letter (P5a cradle front, P5b cradle back, P5c clamp bar;
   P8C seam block), P2 front / back + side (P2FL, P2FR, P2BL, P2BR).
   **Renumbering (2026-12-01, nothing printed yet):** parts are numbered in assembly order (each at its first step,
@@ -100,7 +99,7 @@ after the coupon). `install_check.py`: 0 problems.
   chats use the old ones.
   **Renumbering 2026-12-02:** the cable clips P6a (C clip) / P6b (tie anchor) were dropped (short leads, nothing pulls;
   the Wagos are glued to U6, the 5 V buck sits on an adhesive tie mount, the screen lead on adhesive tie mounts on W1's back face and U3), and P7-P16
-  moved down to P6-P15: P7 -> P6 cable anchor; P8a/b -> P7a/b USB-C inlet; P9L/R/C -> P8L/R/C bolt / seam blocks;
+  moved down to P6-P15: P7 -> P6 cable anchor; P8a/b -> P7a/b USB-C inlet (one part, P7, since 2026-12-07); P9L/R/C -> P8L/R/C bolt / seam blocks;
   P10 -> P9 mitre blocks; P11 -> P10 handhold cup; P12 -> P11 pot spacer; P13 -> P12 knob; P14 -> P13 screen
   retainer frame; P15 -> P14 driver board mount; P16 -> P15 docking spacers.
 - **Elephant's foot**: 0.4 chamfers only on bed-face mouths that something is pushed into: P3's three rear pockets
@@ -160,7 +159,7 @@ after the coupon). `install_check.py`: 0 problems.
   - HDMI and DC IN stay on the top edge, now facing the back (reachable from behind).
 - **P9 / P8**: the corner sitting in the wood joint's inside corner has a 1 mm chamfer for glue squeeze-out
   (`GLUE_CORNER_CHAMFER_MM`).
-- **Still a guess**: the USB socket frame (25 x 22 x 1.5).
+- USB socket: snap-in, measured 2026-12-08 (see "Centres" below).
 - Unit outer side profile (Y, Z), CCW: (0, 0) (150, 0) (150, 267.44) (61.56, 267.44) (0, 98.3).
   - Front face U3: Y 0..6, Z 0..98.3.
   - Screen face U4: outer surface from C = (Y 0, Z 98.3) to D = (61.56, 267.44), 180 long, tilted 20 deg back
@@ -203,8 +202,22 @@ Outline (U4 opening; the P3 plug is 0.3 smaller per side):
 
 Centres (u, v), all at v 27.5:
 - knob / pot (38, 27.5);
-- jack (69, 27.5): its 11.4 pocket clears the amp pocket;
-- USB (90, 27.5): the snap-in frame is still the 25 x 22 x 1.5 guess. **Measure it.**
+- jack (68.5, 27.5): its 11.4 pocket clears the amp pocket. Jack measured 2026-12-08 (calipers): M8 thread 4
+  long, round slotted nut 9.9 OD x 2 (two notches ~1 wide x 0.65 deep, for a tool), body 10.5 x 9 (seen from the front, the 10.5
+  along u) x 13 long, lugs + solder ~10 more. The 11.4 x 9.8 pocket keeps 0.45 / 0.4 per side (keys the body
+  against turning); `jackWebT` 2.0 -> **1.6** so the nut gets 2.4 of thread (0.4 spare); `JACK_NUT_CLEAR_MM` 5.6
+  -> 6.0 (round nut; the headphone icon still clears it). install_check's jack box follows these sizes;
+- USB (90.5, 27.5), snap-in USB 3.0 extension, measured 2026-12-08 (calipers + photos): frame 28 x ~18.8, ~3
+  thick; body ~19.5 x 11.5, ~22.5 behind the frame, then a ~8 strain relief (Ø ~8.8) and a Ø ~3.7 cable; spring
+  clips on the 11.5-tall sides, 25.5 across when squeezed, ~28 relaxed, their tips 1.2 behind the frame; teeth on
+  the top and bottom faces right behind the frame (12.7 over them, 3 long, the first 2.5 straight). Cutout
+  `snapCutW` **26** x `snapCutH` **12.2** (the teeth bite 0.25 per side), web `snapWebT` **1.4** (0.2 preload on
+  the clips), `snapClipRoomU` **1.5** (1.8 to the jack pocket, >= `MIN_WALL_MM` 1.6), `bezelW` 28 / `bezelH` 18
+  (only used by the bezel recess, off). Room behind (install meshes, tilt 20): body and strain relief clear
+  everything; past the strain relief the cable has >= 84 mm free in every direction (U1 left, U3 down, P14
+  right, U7 straight back). The cable turns 90 deg ~45 behind the frame front (user), i.e. ~42 behind P3's face
+  (unit X 90.5, Y 48.9, Z 109.8): that straight run is clear, and from there it is free >= 84 in every direction
+  (right towards the PC: nothing within 150; down: U6 at 108; left: U1 at 84).
 
 Amp board, front view, edge-on:
 - the PCB runs **right** from the pot, PCB **below** the shaft: the user's off / max photos turned 180 deg;
@@ -344,8 +357,8 @@ Front-view coordinates (X, Z):
 - Panel: X 6..476.6, Z 6..261.44 (470.6 x 255.44), outer face at Y 150 (panel Y 144..150).
 - Sits against cleats (12 x 12 hardwood) glued to the side / top / bottom inner faces at Y 132..144. The bottom
   cleat is **three pieces** with two gaps: X 226.3..256.3 behind the pull tab (`pullTabX` 241.3 +- `pullTabCleatGap`
-  30 / 2) and X 425.5..448.6 (inletX - 9.5 .. inletX + 13.6), where the P7a USB-C inlet cradle fills the whole gap
-  (0.5 clearance each side) and its rear face stops U7.
+  30 / 2) and X 425.5..444.5 (inletX - 9.5 .. inletX + 9.5; was + 13.6 / 14.1 while P7 carried the clamp insert), where the P7 USB-C inlet sleeve
+  (18.4 wide) sits with 0.3 clearance each side. Since 2026-12-08 P7 no longer stops U7 there; the cleats do.
 - Fixed by **8 x #6 x 5/8" Torx (T15) flat head wood screws** (82 deg) into the hardwood cleats (no inserts; decided
   2026-11-28): U7 holes 4.0 (laser), countersunk to 7.2 on the outside by hand with an **82 deg bit** (the model's
   cone is 90 deg); cleat pilots 2.5 x 12 (through the
@@ -361,16 +374,16 @@ Front-view coordinates (X, Z):
   Z 20), runs down through the notch round the bottom edge and hangs outside. The cleat gap leaves room for the
   ribbon, so U7 still seats on the cleats.
 - **Removing U7:** take out the 8 screws, then pull the ribbon straight back. The bottom swings out first while
-  the top edge pivots on the top cleat. The pivot is ~240 mm above the P7a nose, so near the bottom the panel
+  the top edge pivots on the top cleat. The pivot is ~240 mm above the P7 nose, so near the bottom the panel
   moves almost straight back: by the time the hole has cleared the 6 mm nose, it has tilted ~1.4 deg and moved
   < 0.2 mm in Z (clearance 0.5 per side), so it comes straight off the nose. Then lift U7 out. Refit: top edge
   against the top cleat first, swing the bottom in over the nose, and leave the ribbon hanging from the notch.
 - Free spot for a pusher (spring / repelling magnets) if ever wanted: top cleat at X 241.3, Z 255.44 (nearest
   screw 117.65 away).
 - Cutouts (back-view coordinates X, Z):
-  - USB-C power inlet: **plain hole 19 x 17**, X 425.5..444.5, Z 12.5..29.5 = P7a's nose (18 x 16, centred on the
-    receptacle axis (435, 21)) + 0.5 per side; no screws in U7. 6.2 mm of wood below it (min 6), 27.9 mm to the
-    nearest intake vent. U7 lifts off straight back (+Y) over the nose (see P7a);
+  - USB-C power inlet: **plain hole 19 x 17**, X 425.5..444.5, Z 12.5..29.5 , centred on the receptacle axis
+    (435, 21); P7's nose is 18.4 x 16.4 since 2026-12-08 (0.3 per side; laid out for an 18 x 16 nose + 0.5); no screws in U7. 6.2 mm of wood below it (min 6), 27.9 mm to the
+    nearest intake vent. U7 lifts off straight back (+Y) over the nose (see P7);
   - (no rear I/O: Ethernet dropped 2026-11-26);
   - vents: graded triangle tiling (side 18, web 3.5, triangles shrink to 0.3 scale towards the band ends), intake band
     X 37..403 Z 20..70, exhaust band X 37..445.6 Z 200..248 (chosen 2026-11-27; preview script `vent_preview.py`).
@@ -402,10 +415,10 @@ and tips over** (accepted): bolt the pair together before standing it up.
   **3.5 in front of the bottom back cleat** (Y 132; >= 2 wanted, the limit is Y 126.5). The foot stays 16 inside the
   back face and 13 inside the side faces.
 - Clearances:
-  - right foot: 13.9 from P7a's M3 button head (435, 122) (head 5.7), 39.3 from the right buck slot
+  - right foot: 13.9 from P7's M3 button head (435, 122) (head 5.7), 39.3 from the right buck slot
     (X 440..460, Y 75); left foot >= 87 from any other U6 hole;
   - washer / nut inside: 12.5 from the side panels' inner faces (flat U6 there, clear of the finger joints, so the
-    nut sits flat), 8.5 from P7a's body (X 448.6), 26 from the buck converter body, 3.5 from bottom cleat pieces 1
+    nut sits flat), 8.5 from P7's body (X 448.6), 26 from the buck converter body, 3.5 from bottom cleat pieces 1
     and 3;
   - nut and bolt end (Z <= 10) are well below the side cleats (Z >= 18) and the P10 cups (Z >= 28.5); the low #8-32
     joint bolts are at the front (Y 6..12).
@@ -432,9 +445,9 @@ and tips over** (accepted): bolt the pair together before standing it up.
 
 | Item | Footprint | Notes |
 |---|---|---|
-| Beelink S12 Pro | **102.5 (X) x 115.4 (Y) x 39.9 (Z), measured 2026-12-01** (was 102 x 115 x 39) at X 110..212.5, Y 15..130.4, Z 10..49.9 (on the 4.84 rails) | port faces (115-wide) face -X / +X, ~50 mm plug room each side. **Back** (photo 2026-12-02) faces +X: from the front end, 2 USB-A stacked (Y ~31; Z ~19.5 / ~28.2), LAN (Y ~49), HDMI x 2 (Y ~72 / ~96), DC IN (Y ~115, Z ~30). **Front** faces -X: 2 USB-A, audio jack, power button; its USB takes P3's USB socket cable, its audio jack the lead to P3's headphone jack. The 102 sides are vents |
-| 20 V -> 12 V buck converter | UENPO 12 V: body 45 (X) x 25 x 20, 58 over the ears, at X 397.5..442.5, Y 62.5..87.5, Z 5.2..25.2 (holders `buck*`; input leads at its +X end, output at -X) | 2 x #4 x 5/16" pan head Torx wood screws from above through the ears' 4 mm U-notches into laser-cut pilots in U6 (Ø2.0 at X 394.5 / 445.5, Y 75; shell `buckSlot*`, length 0 = holes; holders warns if the ears' 51 spacing misses them). No nut, so nothing to hold underneath. Fed straight from the PD trigger board's screw terminals in P7a (no XT30) |
-| P7a USB-C inlet cradle | X 426..448.1, Y 118.3..150, Z 6..29 | holds the PD trigger board; nose through U7; 2 M3 from below through U6 at (435, 132) and (435, 122); see below |
+| Beelink S12 Pro | **102.5 (X) x 115.4 (Y) x 39.9 (Z), measured 2026-12-01** (was 102 x 115 x 39) at X 110..212.5, Y 15..130.4, Z 10..49.9 (on the 4.84 rails) | port faces (115-wide) face -X / +X, ~50 mm plug room each side. **Back** (photo 2026-12-02) faces +X: from the front end, 2 USB-A stacked (Y ~31; Z ~19.5 / ~28.2), LAN (Y ~49), HDMI x 2 (Y ~72 / ~96), DC IN (Y ~115, Z ~30). **Front** faces -X: 2 USB-A, audio jack, power button; its USB takes P3's USB socket cable, its audio jack the lead to P3's headphone jack. The 102 sides are vents. **Port faces from photos (2026-12-08, +-1; heights above the underside, feet included):** vertical corners R ~3; front face: recessed panel from ~17 in at each end, every opening >= ~17 up; back face: lower USB-A from 8.8 in at the P5a end, 8.4 up (its plug's overmold ~15 wide, from ~9-10 in), DC IN 9.7..20.9 in at the P5b end, 14.3 up. P5 corner arms (`cradleH` 12 tall): `lipWrapFront` 12, `lipWrapBackA` 6.5, `lipWrapBackB` 12 (was one `pcLipWrap` 3: inside the corner radius, so no grip) |
+| 20 V -> 12 V buck converter | UENPO 12 V: body 45 (X) x 25 x 20, 58 over the ears, at X 397.5..442.5, Y 62.5..87.5, Z 5.2..25.2 (holders `buck*`; input leads at its +X end, output at -X) | 2 x #4 x 5/16" pan head Torx wood screws from above through the ears' 4 mm U-notches into laser-cut pilots in U6 (Ø2.0 at X 394.5 / 445.5, Y 75; shell `buckSlot*`, length 0 = holes; holders warns if the ears' 51 spacing misses them). No nut, so nothing to hold underneath. Fed straight from the PD trigger board's screw terminals in P7 (no XT30) |
+| P7 USB-C inlet sleeve | X 425.8..444.2, Y 116.4..149.8, Z 5.16..29.2 (`p7_inlet.py`) | holds the PD trigger board; nose through U7; 2 M3 from below through U6 at (435, 132) and (435, 122); see the P7 section |
 | PinSim cable | from the U3 opening (25 dia at X 241.3, Z 20.6) over the plug in the PC's lower back USB port, round a ~15 mm radius loop to the right of the plug (X ~241-280, Y ~31-65), then straight back through P6 into that port (P6 at X 250..268, Y 31, Z 19.5) | cable garage removed 2026-11-26 |
 | U6 foot bolt nuts + washers | 7 dia x Z 6..8.9 at (22, 125) and (460.6, 125) | M3 nut on a 7 OD washer, 3.5 in front of the bottom back cleat |
 | PinSim joint bolt heads + washers | 16 dia x Y 6..11.8 at the 4 U3 holes; driver paths along +Y to the back opening | keep the driver lines clear (see PinSim joint) |
@@ -460,7 +473,7 @@ Lifting either box lifts both. Feature "Build B docking" (Docking tab, `docking.
   barrel bore or the tip comes within 1 of U3's inside face. A 3/4" screw engages the full 9.5 of T-nut thread; the
   screw tips end 0.9 further into the PinSim than with a 6 back, well within the 10 of room (`screwTipRoom`).
 - Driver: U7 off, a >= 150 mm hex driver straight along +Y (head top at Y 11.8, 138 mm to U7's outer face).
-  Distance from each screw axis to the nearest bodies: low pair 7.0 (bottom back cleat), 8.2 (P7a), 8.3 (side
+  Distance from each screw axis to the nearest bodies: low pair 7.0 (bottom back cleat), 8.2 (P7), 8.3 (side
   cleats); high pair >= 22.6 (Beelink). Washers >= 11 from U6 and the side panels.
 - PinSim side (from its SVGs: side panels 6.35, back panel tabs at Z 19.6..39.2 / 58.8..78.4 inside them): flanges
   >= 9.5 above its bottom panel (6), >= 10.4 from the side panels, >= 11.2 below the top panel underside (~90 at the
@@ -488,7 +501,7 @@ found 30-50 mm of hand clearance best. Was 80 x 28 with 22 of finger room.
   12 above the slot top (`cupMargin` 1 + `hookRise` **11**, was 1 + 8); see the print notes for the profile.
 - **Clearances** (mesh, from either cup incl. rim, lobes and 45 deg supports): back side cleat 1.00, bottom back
   cleats 12.86, U7 13.0, buck converter 9.00 (right cup; it overlaps the converter's X range by 1.4 and clears its
-  top by 9 in Z), P7a 14.19 (its PD board's screw terminal 13.61), U4 22.35, U6 22.5, U3 23.0, low joint bolt 22.7 /
+  top by 9 in Z), P7 14.19 (its PD board's screw terminal 13.61), U4 22.35, U6 22.5, U3 23.0, low joint bolt 22.7 /
   washer 24.9, P3 23.6 (left), P4 ~57, the rest (P5, P9, P6, P1, P2, W1, screen stack) further. Low joint
   bolt driver lines (X 26.3 / 456.3, Z 25 along +Y): 10.8 from the axis to the lower lobe supports (was 13.8), room
   for a driver shaft up to ~20 dia.
@@ -529,7 +542,7 @@ When a part is added or moved:
    any blocked step.
 
 Orderings the check found:
-- the PD board goes into P7a before the buck converter is mounted;
+- the PD board goes into P7 before the buck converter is mounted;
 - the right P10 cup lifts over the buck converter;
 - the clamp bar's front bolt needs an L-key.
 
@@ -541,7 +554,7 @@ Orderings the check found:
   joint bolts. Exception: the U6 foot bolts (M3, sized by the foot recess). Hand countersinks in wood (U7) use an
   **82 deg bit**; the model's countersink cones stay 90 deg.
 - **No countersinks under U6** (user, 2026-11-28): every M3 screw up through U6 into a printed part is an **M3 x 10
-  button head (ISO 7380, hex) in a plain 3.4 hole** (P5 x 4, P6 x 2, P7a x 2; the buck converter bolts
+  button head (ISO 7380, hex) in a plain 3.4 hole** (P5 x 4, P6 x 2, P7 x 2; the buck converter bolts
   already were). Heads 1.65 tall: >= 3.35 above the floor on the 5 mm feet. Length: 6 of U6, then **4 mm in the
   M3 x 5 x 4 insert** (pockets 6 deep: tip 2 short of the bottom); P5 back rail: through the 4 mm rail into an M3 nut
   in its trap, tip flush with the rail top (= the PC's underside: no longer screw there). Countersinks stay where a
@@ -571,7 +584,7 @@ Orderings the check found:
   - Change it once in each teardrop helper:
     - `teardropPeak`, `pinsim_bottom.fs`: P2 insert pockets and screw holes. The pockets carry the PinSim's
       front feet, so they matter most;
-    - `inletTeardrop`, `io_plates.fs`: P7a's 3 inserts;
+    - `inletTeardrop`, `io_plates.fs`: P7's 3 inserts;
     - `peakedHole` / `teardropInsertPocket`, `holders.fs`: P6, P5 clamp bar holes;
     - `teardropShape`, `shell.fs`: P8 bolt-block holes.
   - Rerun the print check on each.
@@ -599,27 +612,27 @@ Orderings the check found:
   - Depth stays >= insert + 1: keep 6 where it is 6 now. That leaves the screw tip room, and with t ~5.16 an
     M3 x 10 through U6 reaches 4.8 into the part.
   - Engagement is at most 4 (the insert length).
-  - Walls lose 0.25 per side; the floor is 1.3 (Voron), 1.6 preferred. P7a's 1.6 to its rear face becomes 1.35:
+  - Walls lose 0.25 per side; the floor is 1.3 (Voron), 1.6 preferred. P7's 1.6 to its rear face becomes 1.35:
     check it, and any FS insert-wall warnings.
-  - Parameters to change: `insertDia` (holders, io_plates P3), `insertDiameter` (io_plates P7a, encoder_tray,
+  - Parameters to change: `insertDia` (holders, io_plates P3), `insertDiameter` (io_plates P7, encoder_tray,
     pinsim_bottom, speakers), `insertD` (screen_stack). Update the FS defaults **and** the feature instances.
 
-- **P3 front I/O plate** (flange back face on the bed): jack (8.2 hole in an 11.4 x 9.8 pocket, roof z 7.0) and pot
+- **P3 front I/O plate** (flange back face on the bed): jack (8.2 hole in an 11.4 x 9.8 pocket, roof z 6.6 since the 1.6 web) and pot
   (7.2 hole in 14 x 14, roof z 6.4) have stepped bridges, slot along the pocket's shorter side (y): jack 7.0-7.2 slot
   (bridges 1.6 wide), 7.2-7.4 square (bridges 0.8 wide); pot 6.4-6.6 slot (3.4), 6.6-6.8 square. **`potWebT` 2.5 ->
-  2.6** so the pot roof sits on a layer boundary (6.4; 2.5 gave 6.5); the jack web stays 2.0 (roof 7.0); the webs
-  keep their thickness for the nuts outside the 2 step layers. Snap-in USB: its 22 x 18 cutout spans the whole
-  pocket height (`snapClipRoomV` 0), so its clip-room roofs (3 x 18 at z 7.0, x -14 / 11) are plain bridges along
+  2.6** so the pot roof sits on a layer boundary (6.4; 2.5 gave 6.5); the jack web was 2.0 (roof 7.0), 1.6 since 2026-12-08 (roof 6.6); the webs
+  keep their thickness for the nuts outside the 2 step layers. Snap-in USB: its 26 x 12.2 cutout spans the whole
+  pocket height (`snapClipRoomV` 0), so its clip-room roofs (1.5 x 12.2 at z 6.8) are plain bridges along
   y anchored at both pocket ends (no hole in them: no step needed). The pot tab hole (`potTabDia` > 0, off by
   default) gets its own steps (layer 2 slot across the pot slot, layer 3 square); the FRONT_CSK USB option steps
   the snout and its 2 ear holes.
 - **P4L / P4R speaker mounts**: back face (grille) down, so the grille is the first 10 layers with vertical holes.
   Funnel, ridge, glue lip and arms are above it. No supports: PrusaSlicer needs none, and the only bridges are the
   4.7 insert-pocket ceilings.
-- **P5 clamp bar: on its side** (its -X face on the bed, 1174 mm2, 137 x 38 x 20 tall: no brim needed). Layers run
-  along both the bar and the leg (bending at the leg root). Its 3 holes (3.4 bolt hole in the bar, 3.4 screw hole
-  and the 6.6 head bore down the leg, head seat 8 above the cleat: the bar is too tall for a screw from its top)
-  are horizontal in print: round below, one 45 deg peak on top (+X, away from the bed).
+- **P5 clamp bar (P5c): on its side** (its -X face on the bed, 1058 mm2, 137.8 x 39.7 x 35 tall: no brim needed).
+  Layers run along both the bar and the leg (bending at the leg root); the screw pad stands on the print's top face
+  (see "P5c clamp bar" below). Its 2 holes (3.4 bolt hole in the bar, 3.4 screw hole in the pad) are horizontal in
+  print: flat-topped teardrops towards +X (away from the bed).
 - **P6 cable anchor** (on its side, ring axis vertical, -X face on the bed): a pedestal bringing the C clip to the
   lower back USB port's height (Z 19.5), 2 M3 insert pockets from below (button heads up through U6), round below
   with one 45 deg peak on top (+X), so the inserts grip a round bore. No supports (only the pockets' ~2 mm roofs).
@@ -657,31 +670,150 @@ Orderings the check found:
   Feature Studio, then add the feature to your Part Studio. Annotation strings must be printable ASCII.
 - Name parts clearly (e.g. "P5 Mini PC cradle"). Only touch your own tabs.
 
-## P7a USB-C inlet (decided 2026-11-27; printed on its back since 2026-11-28)
+## P5c clamp bar (2026-12-11; local model `p5c_clamp_bar.py`)
 
-Rear power inlet = the PD trigger board's own USB-C receptacle, held by a printed cradle. Feature "USB-C inlet" in
-the IO plates tab (source `io_plates.fs`, type `usbcInlet`); all board sizes are parameters (caliper measurements
-pending).
+- **Why**: the first P5c had its cleat screw at the bottom of a 6.6 bore down the leg (31.7 deep, head seat 8 above
+  the cleat, `LEG_FOOT`). Assembled, the user could not reach it and few heads fit; an M3 x 8 self-tapper did not
+  reach the wood.
+- **P5c is now modelled in `onshape/p5c_clamp_bar.py`** (build123d, like P7): `uv run --with build123d python
+  p5c_clamp_bar.py` writes `P5c_pc_clamp_bar.stl`, `_print.stl` and `_print.step`; label with `label_parts.py`
+  ('P5c' cap 7 on the bed face). **The P5c body of `holders.fs` (and of `holders.step`, which `u6_layout.py` draws)
+  is stale**: P5a / P5b there are still current. Nothing else changed; the bar fits the built unit.
+- **Unchanged interfaces**: bar X 151.25..171.25, Y 6.5..144.34, Z 50.9..56.9; 3.4 bolt hole at (161.25, 10.5) into
+  the P5a tower insert; leg Y 133.34..144.34 down to the cleat top (Z 17.16); 1 mm between the PC top and the bar.
+- **New fixing**: the leg is solid (no bore; root fillet R2). An open pad on the cleat top beside the leg, on the
+  +X side: X 171.25..186.25, the leg's full 11 in Y, **3 thick** (Z 17.16..20.16), with a 4 x 4 gusset (45 deg) up
+  the leg face. 3.4 hole with a 0.5 lead-in at **(180.25, 138.84)**, 9 from the bar's side face: a driver or a 1/4"
+  bit holder comes straight down beside the bar (install_check: 100 mm driver). The flat around the axis is R5 (an
+  M3 washer is 7 OD). The screw clamps the pad onto the cleat, so the pad root only sees the bar's preload.
+- **Screw**: #4 x 5/8" Torx pan head (12.9 past the pad: through the 12 cleat, 0.9 into U6; pilot 2 x 12), or a
+  hex-socket self-tapper M3 x 8-12 with an M3 washer (M3 x 8: 4.5 in the cleat, 5 without the washer; pilot 2.5).
+  The new hole is 19 from the old one at X 161.25.
+- **Threaded insert option** (user, 2026-12-11; not needed for the load, no geometry change): the pad's 3.4 hole is
+  an M3 clearance hole, so an M3 insert in the cleat at (180.25, 138.84) takes an M3 x 8 button head (5 engaged).
+  Mark through the pad hole with the bar bolted at the front, remove the bar, drill. Keep the insert's outer
+  diameter <= 6 (>= 3 of wood each side in the 12 cleat) and its top flush (no flange): #8-32 wood inserts are too
+  wide for this cleat.
+- **PC play**: the 1 mm gap stays and takes a self-adhesive felt strip ~2 thick (1.5-3) under the bar. The bar is
+  the spring (~16 N/mm at mid span), so the felt thickness is not critical. No printed bumps: the real gap is not
+  measured, and a hard contact on the PC lid would mark it or rattle.
+- **Print**: as before on the -X face; the pad and gusset stand on the top face (X 171.25..186.25 = print Z 20..35),
+  inside the leg's outline, so no overhang. 0.4 bed chamfer, R1 on the print-vertical edges (R0.5 on the pad's top
+  edges). print_check: the only roofs are the two teardrop flats (1.4 wide), no wall under 2.4.
+- `install_check.py` step 14 now drives the pad screw at (180.25, 138.84): 0 problems.
 
-- Board (defaults): PCB 25 x 11 x 1.6 (`pcbLength`, `pcbWidth`, `pcbThickness`); receptacle shell 8.94 x 3.26 x
-  7.35 (`usbWidth`, `usbHeight`, `usbLength`), mouth 0.5 ahead of the PCB front edge (`usbOverhang`), **top-mount**:
-  axis 1.63 above the PCB top (`usbAxisAbovePcb` = usbHeight / 2); DIP / top components 7 tall (`topHeight`);
-  bottom components 2.0 (`bottomHeight`, SOIC-8 + small parts + receptacle legs); screw terminal block 11 x 7.5 x 10
-  at the rear end (`terminalWidth`, `terminalDepth`, `terminalHeight`), wire entries towards -Y, screws on top.
+## P7 USB-C inlet (decided 2026-11-27; slide-in sleeve from `p7_inlet.py` since 2026-12-08)
+
+Rear power inlet = the PD trigger board's own USB-C receptacle, held by a printed part. **Since 2026-12-08** P7 is
+modelled locally in build123d (`onshape/p7_inlet.py`, every size a named constant; it also writes the board
+envelopes `ref/REF_PD_*.stl` and `p7_inlet.step` for `u6_layout.py`). It was redesigned from scratch by an
+independent pass after the Onshape cradle had gone through many patch rounds; the Onshape feature (`usbcInlet` in
+`io_plates.fs`) was deleted. Everything after the first bullet below describes that earlier cradle, kept as history;
+its board measurements still hold.
+
+- **Slide-in sleeve (2026-12-08, current).** Fixed: the U7 hole (X 425.5..444.5, Z 12.5..29.5) and the 2 U6 holes
+  (X 435, Y 122 / 132). One prism along Y, symmetric about X 435, 18.4 x 24 x 33.4 (Y 116.4..149.8, Z 5.16..29.2),
+  9.13 cm3. The board slides in along +Y from inside, socket first, ~28 mm:
+  - **nose** (Y 141.4..149.8) 18.4 x 16.4 through U7's hole (0.3 per side), face at Y 149.8; the **PCB front edge at
+    Y 150.0** (flush with U7's outer face), so the plug lands on the PCB edge and nothing printed is in front of the
+    socket. Socket axis at Z 21.0 (hole centre). The face's only opening is a T-slot: PCB slot 11.3 x 1.5 under a
+    9.4-wide socket tunnel. The PCB rests on two 0.5 ledges (inside the 0.8 bare strips, clear of the leg pads) over
+    a 2.3-deep trough for the pins and SMDs; a 0.6 sill closes the trough at the face (underside hidden);
+  - **DIP bay** (Y 131.0..141.4): rails 0.25 over the DIP body (hold-down) with a 5 mm slider groove; the DIP
+    body's front face stops the board against the tunnel block (forward stop, plug pulled out);
+  - **terminal bay** (behind): open-top U, 12 wide, terminal screws reachable; a 2.1 glue well between the block
+    and the DIP bay. **Rear stop: a 1.75 mm filament cross pin** (PLA or PETG) in a straight 2.0 flat-topped
+    teardrop bore through both walls, axis Y 121.025, Z 18.745 (PCB mid-thickness, 0.1 behind the rear edge; its
+    top 0.25 above the PCB, under the wire entries at ~2), 0.5 lead-ins; cut flush, a dab of glue at each end;
+  - **hot glue** (~0.65 cm3, standard sticks) fills the rear bay to 1 above the PCB, down the block's sides and the
+    front well: no play left, and it shares the pull-out load with the DIP switch;
+  - **foot**: 45 deg slope behind U7 down to U6, 2 insert pockets 4.7 x 5 (0.4 lead-in, 3.4 screw-tip relief).
+  Loads: plug in -> PCB rear edge on the pin (20 N: double shear 4.2 MPa; bending 10-19 MPa with the load at the
+  PCB corners, 38-62 MPa if spread evenly: hence PLA/PETG, not ASA); plug out -> DIP face on the tunnel block (+
+  glue); levered up/down/sideways -> the closed tube (ledges, tunnel roof, DIP rails, slot walls). Without glue the
+  rear can lift 0.9 deg before binding, yaw 0.5 deg; with glue, 0. Print: standing on the nose face (the visible
+  face on the bed), 211 mm2 first layer -> brim; print_check: 0 walls < 2.4, 2 plain 45 deg slopes, 6 teardrop
+  flats 1.2-1.9 wide (insert pockets, screw reliefs, pin bores); the supports-on pass flags the pin-bore flats
+  (conservative). install_check: P7, board (straight Y_NEG 40 out), U7 off / on over the nose: 0 problems.
+  Risks: the DIP switch is stop and hold-down (a taller DIP won't go in: test-fit); the 2.0 teardrop may print
+  tight (2 mm drill); thin print footprint (brim).
+  For a rebuild: a PD trigger board with 2 mounting holes beside its socket would make P7 a screwed plate (see
+  gk3000/design-notes.md, "USB-C PD trigger boards with mounting holes").
+
+- **Board as received (2026-12-07, caliper + photos; ~ = read from a photo):** PCB 28 x 11 x 1.25
+  (`pcbLength`, `pcbWidth`, `pcbThickness`), bare strip under each long edge 0.8 (`pcbMargin`), none on top.
+  Top-mount receptacle (axis `usbAxisAbovePcb` 1.63), ~8 long (`usbLength`), centred; the **PCB sticks out ~0.4
+  ahead of its mouth** (`usbOverhang` -0.4). Its rear through-hole legs reach ~8.6 behind the PCB front edge, near
+  the long edges (`railStart` 9.5). 3-way DIP switch, sliders moving across the board: red body ~8.8..18.2 behind
+  the PCB front edge (`dipFront`, `dipBack`), ~10.6 wide (`dipWidth`), body top 5.45 above the PCB
+  (`dipBodyHeight`), slider tops 7.0 (`topHeight`). Screw terminal block flush with the PCB rear edge, ~7.7 deep,
+  10.25 tall (`terminalDepth`, `terminalHeight`), front face flat down to the PCB. Underneath: SOIC-8 and small
+  parts (`bottomHeight` 2.0); the DIP and terminal pins stick out ~3 / ~3.7 (photo estimate); test fit 2026-12-08: the board slides
+  fully into the printed P7 with its pins untrimmed, so no trimming.
+- **Putty-fixed board, P7 (2026-12-07; was P7a + P7b clamp):** with the PCB ahead of the mouth, anything in front
+  of the PCB edge would also stop the plug's overmold short of the mouth, so there is **no PCB stop web**
+  (`usbOverhang` <= 0: no web, opening, window step or wedges; the PCB front edge sits at the counterbore floor; sill
+  off, `sillWidth` 0). The user commits a board to the build: wired, set to 20 V and checked, then fixed with
+  **2-part epoxy putty**: a strip pressed over the terminal block (it stands 2.95 above the wall tops: block 10.25,
+  walls 7.3 above the PCB), across the PCB edges and into **2 dovetail keys** across both wall tops beside the block
+  (`puttyKeyWidth` 3 at the top, `puttyKeyDepth` 2, 45 deg flanks: 7 long at the bottom, centred on the block,
+  d 21.65..28.65). The cured strap takes pull-out and lift; the bumps locate the board while it cures. No clamp, no
+  clamp insert or screw; with the gap narrowed to `inletCleatGapRight` **9.5** (shell and P7; cleats not cut yet) the
+  right shoulder ends flush with the nose (X +9), so P7 is 18 wide (X 426..444) and bottom cleat piece 3 is 32.9 long. Replacing the board means a new P7 (print ~1 h) and a spare board. Feature status
+  OK, no warnings; the built-in clash checks (P7 vs the board envelopes) pass. The bullets below describe the web
+  for a board whose receptacle sticks out (`usbOverhang` > 0) and keep older numbers where noted.
+- **Drop-in board and full-length rails (2026-12-07, later the same day):** the receptacle's 4 through-hole legs
+  (from the full-resolution underside photo: front pair 1.9..3.7, rear pair 6.0..8.0 behind the PCB front edge, pads
+  0.2..1.9 in from the long edges, soldered tab ends ~1.6 below the PCB; `tabFront*`, `tabRear*`, `tabInner`,
+  `tabDepth`) sit in the rails' lane, so a board slid in from the rear drags them along the rails (true of every
+  earlier version too; hidden by the bump snap allowance and unmodelled legs). Now, with no web (`isDropIn`), the
+  channel is **open on top through the nose** from the PCB front edge back, behind the 1.0 face ring (`recess`; the
+  receptacle mouth is 0.4 further back): the board is pressed straight down between the face ring and the bumps,
+  optionally onto glue in the bottom relief. The slot in the nose top hides in the U7 hole. **Rails** run from the
+  PCB front edge, notched around each leg pair (`tabClearance` 0.4): segments d 0..1.5 and 4.1..5.6 behind the PCB
+  front edge (their rear ends taper at 45 deg into the wall, printable on the back), continuous from 8.4 (`railStart`
+  removed). REF body "REF receptacle legs" (4 boxes) checks the notches (no clash). Fixing: hot glue (replaceable,
+  isopropyl releases it) or epoxy putty. P7 8.05 cm3; print_check adds one flat roof, the face bar over the open
+  channel (11.4 x 4.2, bridged wall to wall, ok); install_check: board straight down, 0 problems.
+- **Straight slide-in under the nose roof (2026-12-07, final):** the user confirmed 0.8 of bare board between
+  the socket legs and each long edge (`tabOuter` 0.8), so rails `pcbMargin` **0.6** wide never touch the legs and the
+  board slides in from the rear end again, flat on the rails. The only other obstacle was the bumps, which the whole
+  board passes over: `backstopHeight` **0.3** (was 1.2; they only locate it while the glue sets) under
+  `roofClearance` **0.5** over the receptacle (was 0.3); warning if the bumps are within 0.1 of the roof clearance.
+  The nose keeps its roof (45 deg gable), so the 1.0 face ring is backed; `openTop` (default off) keeps a drop-in
+  variant. Rails start at the PCB front edge, **continuous** since 2026-12-08: the socket's through-holes are flush with the
+  PCB underside (user photo), so the legs are just solder pads (`tabDepth` 1.6 -> **0.2**) and the rail notches
+  bought nothing (`notchRails` default and instance **off**; 0.2 lateral gap between pads and rails either way).
+  Continuous rails carry the PCB right behind the socket, where the plug pushes. **Front lip** (`frontLip` 0.8): full slot width under the PCB's bare front
+  strip, flush with the counterbore floor: supports the front edge and closes the view under the PCB through the
+  face; its rear face is a 10-wide bridge in print. Sliding in, only the PCB edge crosses it (the first bottom parts
+  start 1.2 back). install_check: board lifted 0.35 (over the bumps, under the roof) and slid out 40 mm, 0 problems.
+- **Glue pockets, symmetric P7 (2026-12-08, final).** Cutting the keys through the whole wall left thin wedges
+  and islands at the wall tops in print, and split the outer top edges so only one segment got its fillet. Now one
+  **pocket per wall top**, beside the terminal block: open on top and towards the block (the glue also bonds the
+  block's sides), closed outside by a skin. Along Y: `puttyKeyLength` **6** at the top, centred on the block, rear
+  face square (a floor in print), front face flared 45 deg (anchored on the pocket bottom), 4 long at the bottom.
+  Across: `puttyKeyWidth` **1.5** into the wall at the top, 0.5 more at the bottom (`INLET_KEY_DOVETAIL_MM`: the
+  lift lock, in the print layer plane, so free to print), depth 2; skin 1.8 at the top, 1.3 at the bottom (warning
+  under `INLET_KEY_MIN_SKIN_MM` 0.9). The right wall is now 3.3 like the left (`wallThickness` 2.4 -> **3.3**),
+  flush with the nose and the shoulder (X +9): P7 is symmetric about X 435 (the "P7" label aside), and each side's
+  top edge is filleted as one chain over the nose, down the 45 deg lip and along the wall top. 8.73 cm3; status OK,
+  no warnings; print_check: flat roofs = the 2 insert teardrop tops and the lip's rear face; the skins are the only
+  walls under 2.4 at the keys; every outer corner rounded over the full length.
 - Frame: receptacle axis along Y at (inletX 435, inletZ 21); face flush with U7's outer face (Y 150).
 - Shared with the shell (same parameter names and defaults in both features): `inletX` 435, `inletZ` 21,
   `inletNoseWidth` 18, `inletNoseHeight` 16 (U7 hole = nose + `inletHoleClearance` 0.5 per side, shell only),
   `inletBoltY1` 132, `inletBoltY2` **122** (was 118.5; U6 plain 3.4 M3 holes at X = inletX), `inletCleatGapLeft` 9.5,
-  `inletCleatGapRight` 13.6 (bottom cleat gap X 425.5..448.6). P7a warns if it is wider than the gap.
+  `inletCleatGapRight` 9.5 (bottom cleat gap X 425.5..444.5). P7 warns if it is wider than the gap.
 - Face (outside visible): 18 x 16, plain rectangular overmold counterbore 13 x 7.5 x 1.0 deep (= `recess`, the
   receptacle mouth sits at its floor) with a 0.5 x 45 deg chamfer at the face; receptacle opening shell + 0.15 per
   side.
 - Body: U-channel prism from U7's inner face (Y 144) to the rear end, standing on U6; it fills the whole bottom
-  cleat gap (0.5 each side) and stops U7 there. Left wall flush with the nose (3.3), right wall 2.4 + shoulder
-  (clamp insert) out to X +13.1 with a 45 deg rear taper; a 45 deg lip behind the nose brings the wall tops up to
+  cleat gap (0.5 each side) and stops U7 there. Both walls 3.3, flush with the nose (since 2026-12-08; before: right wall 2.4 +
+  shoulder out to X +13.1 with a 45 deg rear taper for the clamp insert); a 45 deg lip behind the nose brings the wall tops up to
   the nose top. Nose roof: above the receptacle tunnel (Z > 22.93) the channel closes into the nose with a 45 deg
   gable instead of a flat roof: full channel width (11.4) behind Y 141.05 (0.3 clear of the top components, which
-  start at Y 141.65, and of P7b), ridge at Y 146.75 inside the nose. The nose top therefore has a V notch from
+  start at Y 141.65), ridge at Y 146.75 inside the nose. The nose top therefore has a V notch from
   Y 146.75 to U7's inner face (5.5 wide there), hidden in the U7 hole; the face (Y 150..146.75) is a full ring.
 - PCB stop web: 45 deg wedges beside the receptacle above the PCB (|x| 4.62..5.7 from the axis, Z 19.67..22.93,
   Y 148.5 down to 147.42) hold the web up to the opening's sides. **Stepped bridge over the window** (2026-11-28):
@@ -696,28 +828,30 @@ pending).
   edge / receptacle shell against the front wall around the opening (1.5 outside the counterbore, `usbOverhang` 0.5
   inside it). A sill under the PCB front edge, between the receptacle legs (`sillWidth` 7, 0 = none;
   `sillLength` 1 flat, then a 45 deg ramp down), stiffens that web and gives it a printable underside. The board
-  slides in from the rear (rear end lifts over the bumps), then P7b clamps it.
-- P7b inlet clamp: 3 mm strap across the board at 12 behind the PCB front edge (over the DIP switch), 2 feet on the
-  PCB edge margins with 0.2 preload, 1 M3 x 8 button head (ISO 7380, hex) into a heat-set insert in P7a's right shoulder (cantilever spring).
-  DIP visible with the clamp off; terminal screws open from above; wire entries open towards -Y.
+  slides in from the rear (rear end lifts over the bumps), then the putty strap fixes it (above).
 - **Short tail** (2026-11-28): the body ends **0.5 behind the backstop bumps** (`tailLength` 0.5, was 12.5), at
   **Y 118.3** (d 31.7 from U7's outer face; was 106.3), 5.2 past the PCB rear edge. The front U6 bolt moved
-  back to **Y 122** (`inletBoltY2`, shell and P7a; was 118.5) so its insert keeps **1.6** to the cradle's rear face
+  back to **Y 122** (`inletBoltY2`, shell and P7; was 118.5) so its insert keeps **1.6** to the cradle's rear face
   (the minimum; the pocket top stays 3.5 below the wire relief); the 2 bolts are **10** apart (Y 132 / 122). Rails,
-  sill, backstop bumps and the P7b strap (d 9.5..17.5) are unchanged; the terminal block (d 19..26.5) keeps its
+  sill and backstop bumps are unchanged; the terminal block (d 19..26.5) keeps its
   screws open from above and its wire entries face the open rear end.
 - Wires: straight back out of the channel's open rear end (Y 118.3), then on to the buck converter in front of it
   (Y <= 100: 18.3 of room, was 6.3). **No zip tie** (user, 2026-11-28: short run inside the
   closed box, nothing pulls on it): the tie tunnel is gone and the walls and rails run full height to the rear end
   (`tieWidth` 0 = none; a tieWidth > 0 brings back the X tunnel under the floor with its cut-down walls and ramp).
 - Hardware: 2 **M3 x 10 button head (ISO 7380, hex)** up through plain 3.4 holes in U6 into 2 M3 x 5 x 4 heat-set
-  inserts (4.2 x 6; 4 mm engaged); no countersink in U6. 1 M3 x 8 button head + 1 insert for P7b.
-- Print (no supports): **P7a on its back**: rear end (Y 118.3 face) on the bed, outer face (Y 150) as the top layer;
+  inserts (4.2 x 6; 4 mm engaged); no countersink in U6.
+- Print (no supports), **P7 (2026-12-07): on its back**, rear end (Y 115.4 face) on the bed, outer face on top: print
+  height **34.6**, bed contact **240 mm2** -> brim, 8.40 cm3. print_check: flat roofs = the 2 flat-topped U6 insert
+  teardrops (1.9 wide) and the counterbore floor over the bottom relief (11.4 x 1.4 bridge between the walls);
+  45 deg slopes incl. the glue pockets' front faces; walls < 2.4: the pocket skins (1.3-1.8) and the 2.0 face rim.
+  Supports-on (40 deg) flags only the 45 deg lip, the nose gable and the insert flats.
+  Before 2026-12-07 (P7):
   print height **31.7** (was 43.7), bed contact **231 mm2** (17.1 x 20.7 U-shape: the rear section is the same
   channel prism, so shortening keeps it) -> use a brim. 8.46 cm3 (was 11.24). Down-facing surfaces: 45 deg slopes (shoulder taper, lip, nose
   roof gable, PCB stop wedges, sill ramp, teardrop peaks); the only flat roof is the PCB stop web (Y 148.5): an
   11.4-wide bridge between the channel walls with the sill under its middle, stepped over the receptacle window
-  (above). Insert holes are horizontal teardrops (4.2 lower half, 45 deg peak). P7b top face down (no overhangs).
+  (above). Insert holes are horizontal teardrops (4.2 lower half, 45 deg peak).
 
 ## P1 encoder tray (2026-11-28)
 

@@ -38,8 +38,6 @@ TOOL_GAP_MM = 0.5
 """Tools start this far off the screw head."""
 STEP_TOLERANCE_MM = 0.05
 WELD_DIGITS = 3
-PD_BUMP_SNAP_MM3 = 10.0
-"""P7a's backstop bumps inside the PD board's sweep (7.2 mm3): the board tilts over them."""
 TILT_DEG = 20.0
 SPEAKER_BACK_N_MM = 5.16 + 9.0 + 17.0
 """Speaker ear screw heads: U4 sheet + P4 plate (speakers.fs plateThickness) + speaker depth."""
@@ -120,11 +118,16 @@ def amp_board() -> Manifold:
     return body + spacer + bushing + shaft
 
 
+JACK_WEB_MM = 1.6
+"""P3's jack web (io_plates jackWebT)."""
+
+
 def headphone_jack() -> Manifold:
-    """PJ-341 body behind P3's jack web (approximate) plus its bushing."""
+    """Headphone jack (measured 2026-12-08): 10.5 x 9 body, 13 long, behind P3's jack web, its lugs and solder
+    joints ~10 more; M8 bushing 4 long through the web."""
     jack = (68.5, 27.5)
-    body = uvn_box(jack[0] - 5.5, jack[0] + 5.5, jack[1] - 6.0, jack[1] + 6.0, 2.0, 16.0)
-    return body + rod(uvn(*jack, 2.0), uvn(*jack, -3.0), 6.0)
+    body = uvn_box(jack[0] - 5.25, jack[0] + 5.25, jack[1] - 4.5, jack[1] + 4.5, JACK_WEB_MM, JACK_WEB_MM + 23.0)
+    return body + rod(uvn(*jack, JACK_WEB_MM), uvn(*jack, JACK_WEB_MM - 4.0), 8.0)
 
 
 # ----------------------------------------------------------------------------- loading
@@ -288,8 +291,9 @@ def sequence() -> list[Step]:
     from_back = [Move(N_IN, 40)]
     u6_parts = ["P5a_pc_cradle_front", "P5b_pc_cradle_back", "P6_cable_anchor",
                 "REF_buck_12V"]
-    pd_board = ["REF_PD_PD_trigger_PCB", "REF_PD_bottom_components", "REF_PD_DIP_switch_top_components",
-                "REF_PD_screw_terminal_block", "REF_PD_USB_C_receptacle"]
+    pd_board = ["REF_PD_PD_trigger_PCB", "REF_PD_bottom_components", "REF_PD_DIP_switch_body",
+                "REF_PD_DIP_switch_sliders", "REF_PD_screw_terminal_block", "REF_PD_USB_C_receptacle",
+                "REF_PD_receptacle_legs"]
     screen_module = ["REF_LCD", "P13_screen_retainer_frame", "W1_carrier_plate", "P14_driver_board_mount",
                      "REF_driver_board"]
     speaker_screws = [
@@ -333,11 +337,9 @@ def sequence() -> list[Step]:
         ]),
         Step(6, "U6 bench work", [
             Start("u6", ["U6_Bottom"], "U6"),
-            Place("u6", ["P7a_usbc_inlet_insert"], [[Move(Z_POS, 60)]], "P7a"),
-            Place("u6", pd_board, [[Move(Y_NEG, 35), Move(Z_POS, 30)]],
-                  "PD trigger board, slid into the nose (its rear end lifts over P7a's backstop bumps)",
-                  snap_mm3=PD_BUMP_SNAP_MM3),
-            Place("u6", ["P7b_inlet_clamp"], [[Move(Z_POS, 30)]], "P7b"),
+            Place("u6", ["P7_usbc_inlet"], [[Move(Z_POS, 60)]], "P7"),
+            Place("u6", pd_board, [[Move(Y_NEG, 40)]],
+                  "PD trigger board, slid straight into P7's sleeve from the rear, then the filament pin and glue"),
             *[Place("u6", [p], [[Move(Z_POS, 60)]], p) for p in u6_parts],
         ]),
         Step(7, "Ring glue-up (U1 flat), U3 + U4 dry", [
@@ -401,7 +403,7 @@ def sequence() -> list[Step]:
             Place("box", ["REF_Beelink"], [[Move(Z_POS, 15), out_y()], [Move(Z_POS, 25), out_y()]], "Beelink"),
             Place("box", ["P5c_pc_clamp_bar"], [[Move(Z_POS, 3), out_y()]], "P5 clamp bar"),
             Fasten("box", "clamp bar front bolt (M3)", (161.0, 10.5, 57.7), Z_POS, HEX_TOOLS, ["P5c_pc_clamp_bar"]),
-            Fasten("box", "clamp bar leg screw (#4)", (161.0, 138.84, 25.16), Z_POS, WOOD_SCREW_TOOLS,
+            Fasten("box", "clamp bar pad screw (#4)", (180.25, 138.84, 22.7), Z_POS, WOOD_SCREW_TOOLS,
                    ["P5c_pc_clamp_bar"]),
         ]),
         Step(17, "Join to the PinSim", [
@@ -415,7 +417,7 @@ def sequence() -> list[Step]:
             *joint_bolts,
         ]),
         Step(18, "U7", [
-            Place("pair", ["@u7"], [[Move(Y_POS, 30)]], "U7 over the P7a nose"),
+            Place("pair", ["@u7"], [[Move(Y_POS, 30)]], "U7 over the P7 nose"),
             Merge("pair", "u7"),
         ]),
     ]

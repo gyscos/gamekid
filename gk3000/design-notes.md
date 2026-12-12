@@ -322,6 +322,17 @@ The user expects the box to be dropped or thrown. Estimated mass with the ITX bu
     - grille web 1.2-1.6 thick, flush with the board face;
     - rear flange on the board back, clamped by the carrier plate;
     - speaker front pressed onto the grille back through a ~1 mm foam gasket (seals the gap and sets a 1-2 mm cone gap).
+    - **Width budget (2026-12-09).** GK2000's P4 spends width on two things:
+      - a ~47 deg funnel over the ~12 mm from grille to face, which widens the face cutout to 52.3 for a 26.5 cone recess;
+      - a 10 mm glue lip all round, which makes the body 81 wide.
+
+      For GK3000, the flange and the speaker screws go only at the top and bottom ends (long axis vertical), with none
+      at the sides. Two options:
+      - **Flush cup:** no funnel. The board cutout is the speaker front + ~2 per side (cup wall + clearance), so a 40-wide
+        speaker needs ~44-45 of face strip.
+      - **Steep-sided funnel:** if the grille stays back from the face, the sides are near vertical (a short straight
+        channel; like the 47 deg funnel it has no overhang, since the opening only widens towards the face) and only the top and bottom ends flare. Check the channel resonance with
+        `gk2000/onshape/grille_response.py` (open 12 mm channel ~ c / 4L ~ 7 kHz).
   - **Holes:** at least 50% open (e.g. 3 holes on a 4 hex pitch), hole diameter >= web thickness.
   - **Expected effect:** grille resonance above ~15 kHz, i.e. transparent for these speakers.
   - **Check:** check the chosen speaker's cone depth and front rim.
@@ -415,6 +426,8 @@ Engraving tip: passthrough jobs are cut in segments, and alignment between segme
 **Build A Ethernet (user, 2026-12-01): required.** The board's RJ45 faces into the box (I/O edge to the right), so bring it out on the lower back panel: an RJ45 keystone coupler (Cat6, shielded) in a printed keystone frame + a ~0.3 m patch cable to the board, or a panel-mount RJ45 extension cable with screw ears. Keep it reachable with the back door closed.
 
 **Build A power entry: OPEN (user, 2026-12-01), decide from renders of the options.** (a) Expose the owned SFX PSU so its own C14 socket + rocker are used directly (bolted through the panel with its 4 x #6-32 rear screws, its exhaust leaves the box). The back wall's bottom is taken by the board and GPU, so either the left side wall (PSU flat under the CP, turned so its socket faces x 0, at x 6-106, y ~128-253 with depth 320) or the rear right under a raised low-profile GPU (no RX 6600; amp / driver move). (b) Keep the PSU inside and wire mains to it: the snap-in inlet below (hand-spliced), or a prebuilt panel-mount C14 -> C13 extension cable.
+
+**USB-C PD trigger boards with mounting holes (user, 2026-12-08):** if a build is PD-powered again, pick a trigger board with **two mounting holes right beside the USB-C socket** (e.g. the button + LED voltage-select boards sold as "3 versions": terminal block, USB-A or bare). Two screws next to the socket take the plug forces straight into the holder, so it can be a flat plate with 2 inserts instead of GameKid 2000's sleeve, filament pin and glue (P7 took many rounds because its board, with a DIP switch and no holes, could only be held by its outline). Check that a button-selected voltage is **remembered at power-up** (some boards restart at 5 V, which would not boot the PC); measure the hole spacing and the socket's overhang past the PCB edge before designing.
 
 **Build A inlet (user, 2026-11-26):** use the proper snap-in C14 inlet module with an illuminated rocker switch (e.g. AC-01-2 style, made for 2 mm panels, so it needs a thin printed or 3 mm mounting plate). The user is fine with wiring mains (insulated 6.3 mm spade connectors with boots, earth connected). Build B (2026-11-27) switched to **USB-C PD power** instead of IEC: user has plenty of USB-C chargers and wants to run it from battery banks too. Chain: full-featured USB-C panel-mount extension in U7 -> PD trigger board at 20 V (12 V isn't offered by every charger, and 12 V x 3 A = 36 W is too tight) -> sealed 20 V -> 12 V 5 A buck on U6 -> DC pigtails to the Beelink (5.5 x 2.5) and the driver board (5.5 x 2.1). Removes the internal 12 V brick, its P9 cradle and all mains from the unit; cost is about the same (~$25-28 vs ~$30). 65 W source recommended. Details in build-b-bom.md (Power notes).
 

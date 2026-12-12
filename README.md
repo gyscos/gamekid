@@ -43,6 +43,8 @@ back, every component held by a printed ASA part bolted through a panel face.
   - `print_check.py`: FDM printability report (overhangs, bridges, thin walls);
   - `laser_boards.py`, `w1_svg.py`, `pinsim_bottom_svg.py`, `pinsim_template.py`: laser files per board;
   - `u6_layout.py`: floor assembly map.
+  - `p7_inlet.py`: the P7 USB-C inlet sleeve, modelled in build123d rather than Onshape (installed and print files,
+    board envelopes).
 - [`gk2000/exports/build-b/`](gk2000/exports/build-b): the build files.
   - `P*_print.stl`: printed parts in print orientation; `P*.stl`: the same parts in their installed position.
   - `*.laser.svg` and `boards/`: laser files (Glowforge Pro, 12 x 19 in boards, kerf compensated for 0.75 mm).

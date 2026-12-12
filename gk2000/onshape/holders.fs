@@ -615,12 +615,13 @@ function buildPcCradle(context is Context, id is Id, d is map)
     if (d.railH < d.nutDepth + 1)
         reportFeatureWarning(context, topId(id), "P5: rails too thin for the nut traps");
 
-    // Front piece: front wall with the clamp tower, rail under the PC front edge, corner lips on the port faces
+    // Front piece: front wall with the clamp tower, rail under the PC front edge, corner lips on the port faces.
+    // The PC's vertical corners are rounded (R ~3): a lip must wrap well past 3 to bear on the flat face.
     const fa = id + "front" + "add";
     block(context, fa + "wall", vector(xl, yf, zBed), vector(xr, y0, zLip));
     block(context, fa + "rail", vector(x0, y0, zBed), vector(x1, y0 + d.railW, zPc));
-    block(context, fa + "lipL", vector(xl, y0, zBed), vector(x0, d.pcY + d.pcLipWrap, zLip));
-    block(context, fa + "lipR", vector(x1, y0, zBed), vector(xr, d.pcY + d.pcLipWrap, zLip));
+    block(context, fa + "lipL", vector(xl, y0, zBed), vector(x0, d.pcY + d.lipWrapFront, zLip));
+    block(context, fa + "lipR", vector(x1, y0, zBed), vector(xr, d.pcY + d.lipWrapBackA, zLip));
     block(context, fa + "tower", vector(xm - d.clampW / 2, yf, zBed), vector(xm + d.clampW / 2, y0, zClamp));
     const fc = id + "front" + "cut";
     for (var i = 0; i < size(boltXs); i += 1)
@@ -633,8 +634,8 @@ function buildPcCradle(context is Context, id is Id, d is map)
     // Rounded before the cuts so the nut trap corners stay sharp.
     const ba = id + "back" + "add";
     block(context, ba + "rail", vector(x0, y1 - d.railW, zBed), vector(x1, yb, zPc));
-    block(context, ba + "lipL", vector(xl, d.pcY + d.pcWY - d.pcLipWrap, zBed), vector(x0, yb, zLip));
-    block(context, ba + "lipR", vector(x1, d.pcY + d.pcWY - d.pcLipWrap, zBed), vector(xr, yb, zLip));
+    block(context, ba + "lipL", vector(xl, d.pcY + d.pcWY - d.lipWrapFront, zBed), vector(x0, yb, zLip));
+    block(context, ba + "lipR", vector(x1, d.pcY + d.pcWY - d.lipWrapBackB, zBed), vector(xr, yb, zLip));
     const back = joinPart(context, id + "back");
     roundPrintVerticalEdges(context, id + "back" + "round", back, Z_DIR, EDGE_ROUND, "P5 back", topId(id));
     const bc = id + "back" + "cut";
@@ -906,8 +907,12 @@ export const holders = defineFeature(function(context is Context, id is Id, defi
             isLength(definition.railH, { (millimeter) : [1, 4.84, 20] } as LengthBoundSpec);
             annotation { "Name" : "Rail width under the PC" }
             isLength(definition.railW, { (millimeter) : [4, 12, 40] } as LengthBoundSpec);
-            annotation { "Name" : "Corner lip wrap onto the port faces" }
-            isLength(definition.pcLipWrap, { (millimeter) : [0.5, 3, 20] } as LengthBoundSpec);
+            annotation { "Name" : "Lip wrap onto the PC front face (-X, both ends; its openings start 17 up)" }
+            isLength(definition.lipWrapFront, { (millimeter) : [0.5, 12, 30] } as LengthBoundSpec);
+            annotation { "Name" : "Lip wrap onto the PC back face (+X), P5a end (lower USB 8.8 in, 8.4 up)" }
+            isLength(definition.lipWrapBackA, { (millimeter) : [0.5, 6.5, 30] } as LengthBoundSpec);
+            annotation { "Name" : "Lip wrap onto the PC back face (+X), P5b end (passes under the DC jack)" }
+            isLength(definition.lipWrapBackB, { (millimeter) : [0.5, 12, 30] } as LengthBoundSpec);
         }
 
         annotation { "Group Name" : "12 V buck converter (reference only, on the bottom panel)", "Collapsed By Default" : true }

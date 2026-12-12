@@ -29,6 +29,8 @@ FLOOR_TOP_MM = 5.16
 UNIT_W_MM = 482.6
 UNIT_D_MM = 150.0
 WAGO_BOX_MM = (355.0, 66.0, 385.0, 86.0)
+LOCAL_STEPS = {"p7_inlet": Path(__file__).resolve().parent.parent / "exports" / "build-b" / "p7_inlet.step"}
+"""Studios modelled locally rather than in Onshape: their STEP in the exports, not in STEP_DIR."""
 """Suggested spot for the 2 Wago 221-413 (side by side, ~2 x 13 x 18), left of the 12 V buck's output end."""
 
 
@@ -69,8 +71,8 @@ ITEMS = [
     Item("holders", "P5c_", "P5c clamp bar (14)", Kind.ABOVE, label_xy=(161, 55)),
     Item("holders", "P6_", "P6 cable anchor (6)", Kind.PRINTED),
     Item("holders", "REF_12V_buck", "12 V buck (6)", Kind.COMPONENT),
-    Item("io_plates", "P7a_", "P7a USB-C inlet (6)", Kind.PRINTED, label_xy=(375, 112), target_xy=(444, 124)),
-    Item("io_plates", "REF_PD_trigger", "PD board + P7b clamp (6)", Kind.COMPONENT, label_xy=(370, 125)),
+    Item("p7_inlet", "P7_", "P7 USB-C inlet (6)", Kind.PRINTED, label_xy=(375, 112), target_xy=(444, 124)),
+    Item("p7_inlet", "REF_PD_PD_trigger", "PD board, pin + glue (6)", Kind.COMPONENT, label_xy=(370, 125)),
     Item("holders", "P10_Handhold_cup_L", "P10 cup, above (10)", Kind.ABOVE, rotation_deg=90),
     Item("holders", "P10_Handhold_cup_R", "P10 cup, above (10)", Kind.ABOVE, rotation_deg=90),
     Item("shell", "W2_Cleat_back_bottom_1", "back cleat (8)", Kind.WOOD, label_xy=(60, 138.8)),
@@ -113,7 +115,8 @@ def main() -> None:
 
     bodies = {}
     for name in {item.file for item in ITEMS} | {"shell"}:
-        for ch in import_step(str(args.step_dir / f"{name}.step")).children:
+        path = LOCAL_STEPS.get(name, args.step_dir / f"{name}.step")
+        for ch in import_step(str(path)).children:
             bodies[(name, step_label(ch))] = ch
 
     def find(file: str, prefix: str):

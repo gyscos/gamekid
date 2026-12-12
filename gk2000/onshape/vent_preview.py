@@ -10,7 +10,7 @@ UNIT_W_MM = 482.6
 WEB_MM = 2.5
 INTAKE = (37.0, 403.0, 20.0, 70.0)    # x0, x1, z0, z1
 EXHAUST = (37.0, 445.6, 200.0, 248.0)
-INLET = (435.0, 21.0, 19.0, 17.0)  # P7a nose hole in U7: centre x, z, w, h (no screws in U7)
+INLET = (435.0, 21.0, 19.0, 17.0)  # P7 nose hole in U7: centre x, z, w, h (no screws in U7)
 WOOD = (176, 136, 88)
 HOLE = (40, 30, 24)
 

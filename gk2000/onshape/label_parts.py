@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Debosses each printed part's number (P4, P7b...) into a hidden flat face, so loose parts can be told apart.
+"""Debosses each printed part's number (P4, P5c...) into a hidden flat face, so loose parts can be told apart.
 
 Works on the print-orientation STEPs written by orient.py (bed at Z 0). By default the label goes on the bed face: on
 almost every part it is hidden once assembled (against U6 or a panel, inside the unit, or a glue face). Parts with a
 small bed face (under ~700 mm2), which needs all its adhesion, use another hidden flat face listed in
-`INSTALLED_FACES` when one fits a label of at least 4.5 (P7b has none and keeps it on the bed). The
+`INSTALLED_FACES` when one fits a label of at least 4.5 (a part with none keeps it on the bed). The
 text reads correctly seen from outside the face. It goes where it fits largest, at the best of a few angles, with a
 margin to every edge and hole. Parts too small for the smallest size are left unlabelled.
 
@@ -38,13 +38,13 @@ INSTALLED_FACES = {
     "P2FL_corner_front": (-1.0, 0.0, 0.0),
     "P2FR_corner_front": (1.0, 0.0, 0.0),
     "P6_cable_anchor": (0.0, 1.0, 0.0),
-    "P7a_usbc_inlet_insert": (0.0, 0.0, -1.0),
     "P8C_seam_block": (0.0, 0.0, -1.0),
     "P8L_bolt_block": (0.0, 0.0, -1.0),
     "P8R_bolt_block": (0.0, 0.0, -1.0),
 }
 """Labelled on another face than the bed: that face's outward normal in the installed frame. P2B: ledge top; P2F:
-side-wall glue face (their only other face that fits); P6: back face; P7a: its U6 face; P8: lower end of the U3 leg."""
+side-wall glue face (their only other face that fits); P6: back face; P8: lower end of the U3 leg. (P7 comes
+labelled from p7_inlet.py, on its rear face.)"""
 MARGIN_MM = 1.2
 """Kept between the text and any edge or hole of the face."""
 CAPS_MM = [8.0, 7.0, 6.0, 5.0, 4.5, 4.0, 3.5, 3.0]
@@ -63,7 +63,7 @@ class Placement:
 
 
 def label_of(stem: str) -> str:
-    """Part number from a file stem: P7b_inlet_clamp -> P7b."""
+    """Part number from a file stem: P5c_pc_clamp_bar -> P5c."""
     return stem.split("_")[0]
 
 

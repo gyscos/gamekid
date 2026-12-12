@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" font-family="DejaVu Sans, Arial, sans-serif">
+  <rect width="1000" height="600" fill="#ffffff"/>
+
+  <text x="500" y="38" font-size="24" font-weight="bold" text-anchor="middle">GameKid 2000: headphone jack wiring</text>
+  <text x="500" y="64" font-size="14" text-anchor="middle" fill="#444">Jack seen from the lug end, with the 2 switch lugs on the right. Headphones in: both switches open, speakers muted.</text>
+
+  <!-- PC side: the headphone cable -->
+  <rect x="30" y="250" width="140" height="60" rx="8" fill="#333"/>
+  <text x="100" y="275" font-size="14" fill="#fff" text-anchor="middle">From the PC</text>
+  <text x="100" y="294" font-size="12" fill="#ddd" text-anchor="middle">(headphone cable)</text>
+
+  <!-- Jack body -->
+  <rect x="380" y="170" width="160" height="220" rx="14" fill="#eeeeee" stroke="#888" stroke-width="2"/>
+  <text x="460" y="276" font-size="13" text-anchor="middle" fill="#666">jack</text>
+  <text x="460" y="293" font-size="11" text-anchor="middle" fill="#888">(lug end)</text>
+
+  <!-- PC wires -->
+  <g fill="none" stroke-width="5" stroke-linejoin="round">
+    <polyline points="170,265 250,265 250,120 460,120 460,157" stroke="#e0b000"/>
+    <polyline points="170,280 367,280" stroke="#d62828"/>
+    <polyline points="170,295 250,295 250,440 460,440 460,403" stroke="#1f5fd6"/>
+  </g>
+  <text x="258" y="112" font-size="13" fill="#9a7a00">yellow</text>
+  <text x="258" y="272" font-size="13" fill="#d62828">red</text>
+  <text x="258" y="460" font-size="13" fill="#1f5fd6">blue</text>
+
+  <!-- Amp link wires (other half of the headphone cable: same colour = same channel) -->
+  <g fill="none" stroke-width="5" stroke-linejoin="round">
+    <polyline points="553,225 800,225" stroke="#e0b000"/>
+    <polyline points="553,335 800,335" stroke="#1f5fd6"/>
+    <!-- ground: from the sleeve lug, hops over the blue wire -->
+    <path d="M375,293 L375,432 A8,8 0 0 1 375,448 L375,500 L700,500 L700,420 L800,420" stroke="#d62828"/>
+  </g>
+  <text x="640" y="217" font-size="13" fill="#9a7a00">yellow</text>
+  <text x="640" y="327" font-size="13" fill="#1f5fd6">blue</text>
+  <text x="520" y="520" font-size="13" fill="#d62828">red</text>
+
+  <!-- Lugs -->
+  <g fill="#b8b8b8" stroke="#555" stroke-width="2">
+    <rect x="447" y="157" width="26" height="26" rx="3"/>
+    <rect x="447" y="377" width="26" height="26" rx="3"/>
+    <rect x="367" y="267" width="26" height="26" rx="3"/>
+    <rect x="527" y="212" width="26" height="26" rx="3"/>
+    <rect x="527" y="322" width="26" height="26" rx="3"/>
+  </g>
+  <g font-size="13" font-weight="bold">
+    <text x="460" y="204" text-anchor="middle">RING (R)</text>
+    <text x="460" y="368" text-anchor="middle">TIP (L)</text>
+    <text x="400" y="320" text-anchor="start">SLEEVE</text>
+    <text x="400" y="336" text-anchor="start" font-weight="normal">(ground)</text>
+    <text x="520" y="252" text-anchor="end" font-weight="normal">R switch</text>
+    <text x="520" y="317" text-anchor="end" font-weight="normal">L switch</text>
+  </g>
+  <g font-size="11" fill="#555">
+    <text x="478" y="152">top</text>
+    <text x="478" y="418">bottom</text>
+    <text x="300" y="262">left</text>
+    <text x="558" y="208">top right</text>
+    <text x="558" y="360">bottom right</text>
+  </g>
+
+  <!-- Amp -->
+  <rect x="800" y="185" width="170" height="260" rx="8" fill="#1d5e3a"/>
+  <text x="885" y="210" font-size="15" fill="#fff" text-anchor="middle" font-weight="bold">PAM8403</text>
+  <text x="885" y="228" font-size="12" fill="#cde" text-anchor="middle">audio input</text>
+  <g fill="#f2d16b" stroke="#333" stroke-width="1.5">
+    <circle cx="806" cy="225" r="7"/>
+    <circle cx="806" cy="335" r="7"/>
+    <circle cx="806" cy="420" r="7"/>
+  </g>
+  <g font-size="16" fill="#fff" font-weight="bold">
+    <text x="822" y="231">R</text>
+    <text x="822" y="341">L</text>
+    <text x="822" y="426">G</text>
+  </g>
+  <text x="885" y="470" font-size="11" fill="#555" text-anchor="middle">pin order varies by board:</text>
+  <text x="885" y="485" font-size="11" fill="#555" text-anchor="middle">follow its printed L / G / R labels</text>
+
+  <!-- Summary -->
+  <g font-size="13" fill="#222">
+    <text x="30" y="545">PC cable: blue → TIP (bottom) · yellow → RING (top) · red → SLEEVE (left)</text>
+    <text x="30" y="565">Amp: L switch (bottom right) → L · R switch (top right) → R · SLEEVE (left) → G (both wires on the sleeve lug, or spliced first)</text>
+    <text x="30" y="585" fill="#666">Measured 2026-12-09. Wire to what beeps, not to colour conventions: this cable's red is ground.</text>
+  </g>
+</svg>

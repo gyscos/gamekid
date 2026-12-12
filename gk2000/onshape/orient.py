@@ -29,8 +29,6 @@ PARTS = {
     "P15_docking_spacer": "P15 Docking spacer *",
     "P9_mitre_block": "P9 Mitre block *",
     "P6_cable_anchor": "P6 Cable anchor",
-    "P7a_usbc_inlet_insert": "P7a USB-C inlet insert",
-    "P7b_inlet_clamp": "P7b inlet clamp",
     "P1_encoder_tray": "P1 Encoder tray",
     "P2FL_corner_front": "P2 Corner piece front L",
     "P2FR_corner_front": "P2 Corner piece front R",
@@ -111,7 +109,8 @@ def solid_bbox(solid: Solid) -> np.ndarray:
 def load_solids(step_dir: Path) -> dict[str, Solid]:
     solids = {}
     for f in sorted(step_dir.glob("*.step")):
-        for ch in import_step(f).children:
+        shape = import_step(f)
+        for ch in shape.children or [shape]:  # a one-body studio imports as a bare Solid
             solids[step_label(ch).replace("_", " ")] = ch
     return solids
 

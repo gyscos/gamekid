@@ -34,7 +34,7 @@ const CUT_MARGIN = 1;
 
 // Bolt holes for the printed holders (centres in mm, owned by the holders' designs; see build-b-spec.md).
 /**
- * U6 (X, Y), plain holes for M3 button heads from below: P5 PC cradle, P6 cable anchor (2, holders anchorBoltXs) (P7a: see
+ * U6 (X, Y), plain holes for M3 button heads from below: P5 PC cradle, P6 cable anchor (2, holders anchorBoltXs) (P7: see
  * `u6BoltHoles`).
  */
 const U6_BOLT_HOLES = [[121.5, 10.5], [200.5, 10.5], [121.5, 124.5], [200.5, 124.5], [254.5, 31], [263.5, 31]];
@@ -603,7 +603,7 @@ function buildShell(context is Context, id is Id, definition is map, stage is bo
     const tabNotches = tabHalfW > 0
         ? [rectShape(tabX - tabHalfW, u7Bottom - CUT_MARGIN, tabX + tabHalfW, u7Bottom + definition.pullTabNotch / millimeter)]
         : [];
-    // Power inlet: plain hole around the nose of P7a (USB-C inlet insert, IO plates tab), which is bolted to U6.
+    // Power inlet: plain hole around the nose of P7 (USB-C inlet sleeve, p7_inlet.py), which is bolted to U6.
     const inletCutout = inletHole(definition);
     checkClearance("U7 power inlet hole", [rectPoly(inletCutout)], u7EdgeStrips(g, backGap),
         definition.inletEdgeClearance / millimeter);
@@ -812,7 +812,7 @@ function nameBody(context is Context, body is Query, name is string, appearance 
 }
 
 /**
- * X ranges [x0, x1] of the bottom back cleat pieces, left to right: the cleat is cut around P7a and, if there is
+ * X ranges [x0, x1] of the bottom back cleat pieces, left to right: the cleat is cut around P7 and, if there is
  * a pull tab (pullTabWidth > 0), behind it. Throws if a gap overlaps another or if a U7 screw on that cleat comes closer than `screwEndDistance` to a
  * piece end (splitting).
  */
@@ -883,7 +883,7 @@ function backScrewPositions(definition is map, g is map, cleat is number) return
     return points;
 }
 
-/** U6 (X, Y) M3 bolt holes: the fixed holder holes plus the 2 P7a USB-C inlet bolts (at inletX). */
+/** U6 (X, Y) M3 bolt holes: the fixed holder holes plus the 2 P7 USB-C inlet bolts (at inletX). */
 function u6BoltHoles(definition is map) returns array
 {
     const x = definition.inletX / millimeter;
@@ -926,7 +926,7 @@ function footDiscs(points is array, diameter is number) returns array
         });
 }
 
-/** Back-view (X, Z) rect of the U7 hole around P7a's nose: nose + clearance per side, centred on the receptacle axis. */
+/** Back-view (X, Z) rect of the U7 hole around P7's nose: nose + clearance per side, centred on the receptacle axis. */
 function inletHole(definition is map) returns map
 {
     const clearance = 2 * definition.inletHoleClearance / millimeter;
@@ -1451,27 +1451,27 @@ export const arcadeShell = defineFeature(function(context is Context, id is Id, 
         {
             annotation { "Name" : "Clearance around U7 (per edge)" }
             isLength(definition.backGap, { (millimeter) : [0, 0.3, 5] } as LengthBoundSpec);
-            // Power inlet: P7a USB-C inlet insert (IO plates tab, feature "USB-C inlet"), bolted to U6, its nose
-            // in a plain U7 hole. inletX / inletZ / inletNose* / inletBoltY* / inletCleatGap* must match P7a.
+            // Power inlet: P7 USB-C inlet sleeve (p7_inlet.py, sized from this U7 hole and these U6 holes, both
+            // already cut), bolted to U6, its nose in a plain U7 hole. inletBoltY* must match p7_inlet.py.
             annotation { "Name" : "Power inlet receptacle axis X (inletX)" }
             isLength(definition.inletX, { (millimeter) : [0, 435, 2000] } as LengthBoundSpec);
             annotation { "Name" : "Power inlet receptacle axis Z (inletZ)" }
             isLength(definition.inletZ, { (millimeter) : [0, 21, 1000] } as LengthBoundSpec);
-            annotation { "Name" : "P7a nose width X (inletNoseWidth)" }
+            annotation { "Name" : "P7 nose width X (inletNoseWidth)" }
             isLength(definition.inletNoseWidth, { (millimeter) : [5, 18, 100] } as LengthBoundSpec);
-            annotation { "Name" : "P7a nose height Z (inletNoseHeight)" }
+            annotation { "Name" : "P7 nose height Z (inletNoseHeight)" }
             isLength(definition.inletNoseHeight, { (millimeter) : [5, 16, 100] } as LengthBoundSpec);
             annotation { "Name" : "U7 hole clearance around the nose (per side)" }
             isLength(definition.inletHoleClearance, { (millimeter) : [0, 0.5, 5] } as LengthBoundSpec);
             annotation { "Name" : "Minimum wood from the inlet hole to U7's edges" }
             isLength(definition.inletEdgeClearance, { (millimeter) : [0, 6, 50] } as LengthBoundSpec);
-            annotation { "Name" : "Bottom back cleat gap for P7a, left of inletX" }
+            annotation { "Name" : "Bottom back cleat gap for P7, left of inletX" }
             isLength(definition.inletCleatGapLeft, { (millimeter) : [0, 9.5, 100] } as LengthBoundSpec);
-            annotation { "Name" : "Bottom back cleat gap for P7a, right of inletX" }
-            isLength(definition.inletCleatGapRight, { (millimeter) : [0, 14.1, 100] } as LengthBoundSpec);
-            annotation { "Name" : "P7a U6 bolt 1 Y (at inletX, countersunk from below)" }
+            annotation { "Name" : "Bottom back cleat gap for P7, right of inletX" }
+            isLength(definition.inletCleatGapRight, { (millimeter) : [0, 9.5, 100] } as LengthBoundSpec);
+            annotation { "Name" : "P7 U6 bolt 1 Y (at inletX, countersunk from below)" }
             isLength(definition.inletBoltY1, { (millimeter) : [0, 132, 1000] } as LengthBoundSpec);
-            annotation { "Name" : "P7a U6 bolt 2 Y (at inletX, countersunk from below)" }
+            annotation { "Name" : "P7 U6 bolt 2 Y (at inletX, countersunk from below)" }
             isLength(definition.inletBoltY2, { (millimeter) : [0, 122, 1000] } as LengthBoundSpec);
             // Vent zones: every vent shape lies inside these X / Z bounds.
             annotation { "Name" : "Vent style" }

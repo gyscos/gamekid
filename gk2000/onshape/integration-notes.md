@@ -455,3 +455,147 @@
   Y 75 through the buck converter).
 - API calls: 9 (2 FS uploads, 2 feature updates with states, 2 STL zips (Holders, Shell), 1 STEP translation, 1
   translation status after 22 s, 1 download). No 429.
+
+## P7 USB-C inlet: measured PD board, putty-fixed, P7b clamp dropped (2026-12-07)
+- **Board measured** (user, caliper + 2 photos; ~ = read from a photo): PCB 28 x 11 x 1.25, bare strip 0.8 under each
+  long edge, none on top; top-mount receptacle ~8 long, centred, **the PCB sticks out ~0.4 ahead of its mouth**; rear
+  receptacle legs ~8.6 behind the PCB front edge near the long edges; 3-way DIP switch (sliders move across the board),
+  body ~8.8..18.2 behind the front edge, ~10.6 wide, top 5.45 above the PCB, slider tops 7.0; terminal block flush with
+  the rear edge, ~7.7 deep, 10.25 tall, flat front face; underneath SOIC-8 + small parts, DIP / terminal pins ~3 / ~3.7
+  untrimmed (the test fit showed no trimming is needed).
+- **Why no web:** with the PCB ahead of the mouth, a stop web in front of the PCB edge sits inside the overmold's
+  footprint and would stop the plug ~0.5 + 0.4 short of the mouth. `usbOverhang` may now be negative: `g.web` =
+  max(usbOverhang, 0); with no web the PCB front edge sits at the counterbore floor and the opening, window step,
+  wedges and stop-face layer check are skipped. The mouth is at `g.dMouth` = dPcbFront - usbOverhang.
+- **Why putty, not a clamp** (user, 2026-12-07): the user commits one board to the build (wired, 20 V set and checked,
+  then fixed with their 2-part epoxy putty). Putty can't wick into the socket, fills gaps and keys mechanically. An
+  intermediate clamp design (strap on the DIP body beside the sliders, rear face against the terminal block) was
+  written but never uploaded. A pocket under the board was dropped: the board slides in from the rear over the
+  bumps (the socket can't tilt under the nose roof), so putty under it would be ploughed off.
+- `io_plates.fs`, "USB-C inlet" `FUEpPIQfvlliWAq_1`: P7b (`buildInletClamp`), its insert and the clamp parameters
+  (`clampOffset`, `clampWidth`, `clampThickness`, `clampPreload`, `screwClearance`) removed; right shoulder =
+  cleat-gap filler (`inletCleatGapRight` - 0.5 = 13.1, to `dCleatEnd`); new **putty keys** (`puttyKeyWidth` 3,
+  `puttyKeyDepth` 2): one dovetail prism across both walls and the shoulder at the wall top, centred on the terminal
+  block, 45 deg flanks (front flank = 45 deg overhang on the back-printed part); new DIP parameters (`dipFront` 8.8,
+  `dipBack` 18.2, `dipWidth` 10.6, `dipBodyHeight` 5.45; `topHeight` 7 = slider tops) feed the nose gable limit and
+  the REF bodies "REF DIP switch body" / "REF DIP switch sliders" (replacing "REF DIP switch / top components").
+  New warnings: block under 1.5 above the walls, keys longer than the block, keys reaching the PCB. Part renamed
+  **"P7 USB-C inlet"** (P7a -> P7, single part). Instance values set: pcbLength 28, pcbThickness 1.25, pcbMargin 0.8,
+  usbOverhang -0.4, usbLength 8, railStart 9.5, terminalDepth 7.7, terminalHeight 10.25, sillWidth 0, topHeight 7.
+- Result: status **OK, no warnings**; namespace `ea402c0ff13aee43f388607ff::m547c2893ce6dcbb6622839f8` (53 params);
+  P6 not bumped. P7 X 426..448.6, Y **115.4**..150, Z 5.16..29; 9.92 cm3; print 22.6 x 23.84 x **34.6**, bed 240 mm2.
+- Checks: `print_check.py --walls --slicer`: flat roofs = the 2 flat-topped U6 insert teardrops and the counterbore
+  floor over the relief (11.4 x 1.4, anchored on both walls); supports-off overhang perimeters only beside those
+  bridges; a small bridge zone at the nose gable apex (z 30.6, d 3.9); walls < 2.4 = the key lips (wedges) and the 2.0
+  face rim. `install_check.py`: 0 problems (the board now slides in clear, no snap needed).
+- Exports: `exports/build-b/P7_usbc_inlet{,_print}.stl` (print transform = the old P7a one, dropped to z 0); refs
+  `REF_PD_DIP_switch_body` / `_sliders` (old `REF_PD_DIP_switch_top_components` removed), the other REF_PD meshes
+  regenerated; P7a / P7b STLs removed. Print STEP via orient (P7 only) + label_parts ('P7' cap 7 on the U6 face).
+- shell.fs: comments / annotation names P7a -> P7 locally only (not uploaded: no geometry change).
+- API calls: 6 (1 FS upload, 1 feature update with states, 4 for the IO plates STEP export).
+- **Cleat gap narrowed** (user: cleats not cut yet; the wide right side only held the clamp insert):
+  `inletCleatGapRight` 14.1 (instance; parts list said 13.6) -> **9.5** in P7 and the shell (default and instance;
+  both FS re-uploaded, shell.fs carrying only comment / annotation-name / default changes). P7 X 426..444 (18 wide,
+  flush with the nose), 8.40 cm3, same print zones. Shell: only `W2 Cleat back bottom 3` changed (now 32.9 long,
+  X 444.5..477.44); every other shell body identical (volume + bbox) to the previous export, so the local shell.fs
+  matched Onshape. Shell feature ns `ebc4b7de27a81586037bb59e0::md19d99b66a700044313d7cb3` (100 params, OK); P7 ns
+  `ea402c0ff13aee43f388607ff::m0fad78382b8c3b8e0389e94a` (OK). `exports/build-b/shell.step` replaced; install_check
+  0 problems. API calls: 11 (2 FS uploads, 2 feature updates, 7 for the io_plates + shell STEP export).
+- **Drop-in board, full-length notched rails** (user asked about the front; full-resolution underside photo):
+  receptacle legs at 1.9..3.7 / 6.0..8.0 behind the PCB front edge, pads 0.2..1.9 from the long edges, tab ends
+  ~1.6 below. They sit in the rail lane, so sliding the board in from the rear (all versions so far) drags them along
+  the rails; install_check missed it (legs not modelled, 10 mm3 snap allowance for the bumps). `io_plates.fs`:
+  `g.isDropIn` (= no web) opens the channel on top through the nose from dPcbFront (face ring = `recess` 1.0) instead
+  of the 45 deg gable; rails from the front with notches (`tabFrontStart/End`, `tabRearStart/End`, `tabInner`,
+  `tabDepth`, `tabClearance`; `railStart` removed; `g.railSegments`, added after the cuts with a 45 deg taper at
+  each rear end); REF "REF receptacle legs" (4 boxes) in the clash check. Status OK, no warnings; ns
+  `ea402c0ff13aee43f388607ff::me0de160fe94e39be97ed1594` (59 params). P7 8.05 cm3, same bbox. install_check: PD
+  board removed straight up (snap allowance and `PD_BUMP_SNAP_MM3` gone), legs included: 0 problems. print_check:
+  new flat roof = face bar over the open channel (11.4 x 4.2 at z 33.6, bridged between the nose walls); no other
+  new zones. NAS `P7_usbc_inlet_x1.step` and `renders/p7_inlet.jpg` updated; parts list / NAS README step 6 and BOM:
+  press down (optionally onto hot glue in the relief), then the glue / putty strap; hot glue preferred
+  (replaceable). API calls: 12 (3 FS uploads, 3 feature updates, 4 STEP export ... incl. an intermediate rail-only
+  upload + export).
+- **Final: roof back, tilt-in, continuous-lane rails with notches, front lip** (user: legs keep 0.8 from the edges; a
+  lip so the underside isn't visible through the face; tilt the board in to keep a stronger nose; keep the notches).
+  `io_plates.fs`: `tabOuter` 0.8 + `pcbMargin` 0.6 (rails clear the legs; `isRailNotched` = `notchRails` (default
+  true) or legs in the lane), `frontLip` 0.8 (full-width box under the PCB front strip, added after the cuts),
+  `roofClearance` 0.5 (`zNoseRoof`), `openTop` (default false) selects the drop-in nose, `backstopHeight` 0.8
+  (default and instance). Status OK, no warnings; ns `ea402c0ff13aee43f388607ff::me7eb041a80806c8e6da5fab3`
+  (64 params). New `onshape/inlet_tilt_check.py` (manifold sweep of slide + rotation about the PCB front bottom edge):
+  clear for 2.5-4 deg from 9 mm back (installed overlap 0.022 mm3 = touching faces). install_check: PD board path
+  back 10 then up, `PD_TILT_SNAP_MM3` 10: 0 problems. print_check: no new zones beyond the lip's rear-face bridge
+  (10 x 2.3). NAS `P7_usbc_inlet_x1.step`, `renders/p7_inlet.jpg` (6 views incl. sections of the tilt-in) updated.
+  An intermediate continuous-rail + lip upload with the open top was exported to the NAS and then superseded.
+  API calls for these last rounds: 3 uploads, 3 updates, 18 for STEP exports.
+- **Straight slide-in instead of tilt-in; printable putty keys** (user: the tilt path only matters if sliding isn't
+  possible; the key's front flank starts in mid-air). `backstopHeight` 0.8 -> **0.3** (default and instance) so the
+  board slides flat under the 0.5 roof clearance (new warning if bumps >= roofClearance - 0.1); `inlet_tilt_check.py`
+  removed; install_check: PD board path lift `PD_BUMP_LIFT_MM` 0.35 then 40 back, no snap allowance: 0 problems.
+  Keys: front face flared 45 deg, rear undercut `INLET_KEY_UNDERCUT_DEG` 60, `puttyKeyWidth` 3 -> **2.5** (default and
+  instance); `g.dKeyFront` / `g.dKeyRear` / `g.keyUndercut` / `g.keyLength`; warnings for keys longer than the block
+  or not wider at the bottom. Status OK, no warnings; ns `ea402c0ff13aee43f388607ff::m3f9609331e56148eec59cb49`
+  (64 params). print_check: the earlier supports-on zone at the key flanks and the tiny bridges beside them are gone;
+  walls < 2.4 now list the undercut lip tips (0.8). NAS `P7_usbc_inlet_x1.step`, `renders/p7_inlet.jpg` updated.
+  API calls: 1 upload, 1 update, 4 STEP export.
+- **Glue pockets instead of through-notches; symmetric P7; chained fillets** (user, from the slicer preview: the
+  angular notches print poorly, the notch needn't go through the wall, a vertical rear face would do, fillets look
+  inconsistent). `puttyKeys` cut replaced by one pocket per wall (`puttyKeyL` / `puttyKeyR`): the (z, d) profile
+  (square rear, 45 deg front) intersected with an (x, z) dovetail profile (new helper `inletPrismXZ`), open on top
+  and towards the channel, skin outside. New param `puttyKeyLength` 6; `puttyKeyWidth` now the pocket width into the
+  wall (1.5, default and instance); `INLET_KEY_UNDERCUT_DEG` -> `INLET_KEY_DOVETAIL_MM` 0.5 + `INLET_KEY_MIN_SKIN_MM`
+  0.9 (warning). `wallThickness` 2.4 -> 3.3 (default and instance): right wall flush with the nose, so the shoulder
+  merges into it and the part is symmetric (mirror difference 0.02 mm3, tessellation). `roundInletEdges` fillets
+  chains: each side's top edge over the nose, the 45 deg lip and the wall top in one opFillet (the lip's sloped edges
+  were never rounded); no tail edges when the shoulder doesn't step. Status OK, no warnings; 65 params; ns
+  `ea402c0ff13aee43f388607ff::ma405367c2bb7d16b228cad85`. install_check 0 problems; print_check: no zones at the
+  pockets. Render `putty.py` now builds the strap as the slab minus P7 and the block. NAS `P7_usbc_inlet_x1.step`,
+  `renders/p7_inlet.jpg` updated. API calls: 2 uploads, 2 updates, 8 STEP export.
+- **Flush socket through-holes** (user photo of the underside: the socket's 4 through-holes don't protrude, only
+  the DIP and terminal pins do). `tabDepth` 1.6 -> 0.2 (solder; REF legs are now thin pads), `notchRails` true ->
+  false (default and instance): continuous rails from the PCB front edge, no front relief. Status OK, no warnings;
+  ns `ea402c0ff13aee43f388607ff::mdb32814d585ebf0f571990b0`. install_check 0 problems; print_check unchanged
+  (8.76 cm3). NAS `P7_usbc_inlet_x1.step`, `renders/p7_inlet.jpg` updated. API calls: 1 upload, 1 update, 4 STEP.
+- **P7 redesigned from scratch as a slide-in sleeve (2026-12-08)** (user: the insert design kept going in circles;
+  an independent agent designed it again from the fixed U7 hole and U6 holes only, without the old model). Closed
+  sleeve: T-slot nose (PCB edge flush with U7's outer face), DIP rails as hold-down and DIP face as forward stop,
+  open-top terminal bay; rear stop first an M3 cross screw, then (user: no extra purchases) a 1.75 mm filament
+  cross pin; hot glue fills the rear bay. Adopted: `onshape/p7_inlet.py` (build123d) writes P7 (installed, print
+  STL + STEP), `p7_inlet.step` (P7 + board, labelled) and `ref/REF_PD_*.stl`. Onshape: the `usbcInlet` feature
+  instance deleted from the IO plates Part Studio and its code (and the 2 constants only it used) removed from
+  `io_plates.fs`, uploaded; studio OK (only `ioPlates` left). `orient.py` / `label_parts.py` drop P7 (labelled by
+  the script, rear face); `u6_layout.py` reads `p7_inlet.step` from the exports (`LOCAL_STEPS`); install_check:
+  board path `Move(Y_NEG, 40)`, `PD_BUMP_LIFT_MM` removed: 0 problems. Shell unchanged (hole and gap already fit:
+  0.3 per side; the cleats now stop U7). User photo: the terminal block's wire entries start ~2 above the PCB, so
+  the pin (0.25 above) and the glue (1 above) clear them. NAS `P7_usbc_inlet_x1.step` = `P7_usbc_inlet_print.step`;
+  `renders/p7_inlet.jpg` = the agent's contact sheet. API calls: 1 feature delete, 1 upload, 1 feature list.
+- **P3 USB socket measured (2026-12-08)**: snap-in USB 3.0 extension (user calipers + photos). `snapCutW` 22 -> 26,
+  `snapCutH` 18 -> 12.2, `snapWebT` 2 -> 1.4, `snapClipRoomU` 3 -> 1.5, `bezelW/H` 28 / 18 (defaults and instance;
+  annotations no longer say "guess"). Status OK, no warnings (USB-jack pocket gap 1.8). P3 STLs regenerated from
+  the new STEP (print transform from the previous pair), print_check: the clip-room roofs are 1.5 x 12.2 bridges
+  anchored at both ends; install_check 0 problems; room behind: nothing within 84 mm past the strain relief.
+  `orient.py` `load_solids` now also reads one-body STEPs (io_plates has only P3 since P7 left Onshape). NAS
+  `P3_front_io_plate_x1.step` updated. API calls: 1 upload, 1 update, 4 STEP export.
+- **P3 jack measured (2026-12-08)**: M8 x 4 thread, round slotted nut 9.9 OD x 2, body 10.5 x 9 x 13. `jackWebT`
+  2.0 -> 1.6 (default and instance: nut fully on with 0.4 spare), `JACK_NUT_CLEAR_MM` 5.6 -> 6.0; pocket 11.4 x 9.8
+  unchanged (0.45 / 0.4 per side). Status OK, no warnings. install_check's `headphone_jack()` box now measured
+  (`JACK_WEB_MM`): 0 problems; behind P3 the jack and its lugs touch nothing (amp board included). P3 STLs, NAS
+  `P3_front_io_plate_x1.step` regenerated. API calls: 1 upload, 1 update, 6 STEP export.
+- **P7 test fit (2026-12-08)**: the printed sleeve takes the PD trigger board perfectly, with its DIP and terminal
+  pins untrimmed (user). The trimming step is gone from step 6 (parts list, NAS README); spec and `p7_inlet.py`
+  comments updated, geometry unchanged.
+- **P5 corner arms (2026-12-08)**: the printed P5a / P5b arms did not hold the PC: they wrapped 3 onto the port
+  faces, all within the PC's R ~3 corner rounding (user photos). `pcLipWrap` replaced by `lipWrapFront` 12 (both
+  ends), `lipWrapBackA` 6.5 (P5a end of the back face: lower USB plug ~9-10 in, overlapping the arm's height) and
+  `lipWrapBackB` 12 (P5b end: passes under the DC jack, 14.3 up). Holders FS uploaded; the feature update needed the
+  namespace from the FS's featurespecs (the upload's sourceMicroversion is a document microversion and is
+  rejected). Status OK. P5a / P5b STLs regenerated from the new STEP (print transforms of the previous pairs),
+  labelled, NAS `_x1` files replaced; print_check unchanged (P5a's 1.6-1.8 insert walls as before);
+  install_check 0 problems. API calls: 1 upload, 2 feature updates (1 rejected), 1 element list, 1 FS read,
+  1 featurespecs, 14 STEP export (one Holders run).
+- **P5c clamp bar redesign (2026-12-11)**: the leg's cleat screw (bottom of a 31.7 deep 6.6 bore, seat 8 above the
+  cleat) could not be reached or reach the wood. New P5c from `p5c_clamp_bar.py` (build123d): solid leg, open
+  3 mm pad on the cleat beside the bar (+X) with the screw at (180.25, 138.84); bar, tower bolt hole, leg and the
+  1 mm felt gap unchanged. Exports regenerated (STL pair + print STEP), labelled 'P5c' on the bed face;
+  print_check clean, install_check 0 problems (pad screw: 100 mm driver). `holders.fs` P5c is stale (not edited).
+  Parts list (P5 row, hardware, step 14), BOM and spec ("P5c clamp bar") updated. No API calls. NAS not updated.
