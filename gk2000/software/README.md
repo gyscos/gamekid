@@ -36,6 +36,9 @@ use, on btrfs, which survives a cut mid-write. The package database lives in `/u
 (`/var/lib/pacman` links to it), so that snapshots and rollbacks keep it in step with the system.
 `/efi` is only mounted while something reads or writes it.
 
+Logs: the journal is kept in RAM only and sent to VictoriaLogs on the NAS by
+`systemd-journal-upload`, which catches up after network outages.
+
 System changes go through `gamekid-rw`, e.g. `gamekid-rw pacman -Syu`; the deploy scripts use it.
 pacman refuses to run without it.
 
