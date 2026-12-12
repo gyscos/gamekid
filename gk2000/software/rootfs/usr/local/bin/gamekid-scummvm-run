@@ -1,0 +1,16 @@
+#!/bin/bash
+# Usage: gamekid-scummvm-run TARGET
+# Starts the ScummVM game TARGET (a section of ~/.config/scummvm/scummvm.ini), resuming from the
+# save that the GameKid's patched ScummVM writes on quit (save_on_quit, autosave slot 0), if there
+# is one. Delete that file (SAVE_DIR/TARGET.s00) to start the game from the beginning.
+set -eu
+
+target=$1
+save_dir=$HOME/saves/scummvm
+resume_slot=0
+
+resume_save=$(printf '%s/%s.s%02d' "$save_dir" "$target" "$resume_slot")
+if [[ -e $resume_save ]]; then
+    exec scummvm --save-slot="$resume_slot" "$target"
+fi
+exec scummvm "$target"

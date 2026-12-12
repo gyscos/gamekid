@@ -6,7 +6,7 @@
 # fallback copy). Also removes patched modules left behind by kernels that are gone.
 #
 # Kernel updates on the GameKid (linux is in IgnorePkg, so they only happen on purpose):
-#   1. on the GameKid: pacman -Syu linux   (answer yes to installing the ignored package)
+#   1. on the GameKid: gamekid-rw pacman -Syu linux   (answer yes to installing the ignored package)
 #   2. here:           deploy gk2000 /mnt/cargo-target/gk2000-i915
 #   3. reboot the GameKid.
 # Until step 2, the new kernel uses the stock i915: it works, with the boot blackout back.
@@ -27,7 +27,8 @@ fi
 
 module=$("$here/build" "$release" "$work")
 scp -q "$module" "root@$host:/run/i915.ko.zst"
-remote bash -s -- "$release" <<'EOF'
+# / is read-only on the GameKid: gamekid-rw makes it writable for the install.
+remote gamekid-rw bash -s -- "$release" <<'EOF'
 set -euo pipefail
 release=$1
 install -D -m644 /run/i915.ko.zst "/usr/lib/modules/$release/updates/i915.ko.zst"

@@ -18,6 +18,8 @@
 # Left out of the install: etc/fstab and etc/kernel/cmdline hold disk UUIDs; the copies here are
 # the GK2000's, as a reference for a reinstall.
 #
+# / is read-only on HOST: everything that writes to it goes through gamekid-rw (rootfs/usr/local/bin),
+# which must already be installed there.
 # Needs here: rsync, gcc, pkg-config + libdrm, libX11, ImageMagick. On HOST: rsync.
 # Builds in ./build (not committed), or in $DEPLOY_BUILD_DIR.
 set -euo pipefail
@@ -57,6 +59,11 @@ sync_tree() {  # source destination rsync_options...
         "$source/" "root@$host:$destination/" | sed -nE 's/^[<>ch.]f[^ ]* //p'
 }
 
+# Runs a command on HOST with / writable (gamekid-rw), as / is read-only there.
+remote_rw() {  # command
+    ssh "root@$host" "gamekid-rw bash -c '$1'"
+}
+
 report_missing_packages() {
     local missing
     missing=$(grep -v '^#' "$here/packages.txt" | cut -d' ' -f1 |
@@ -81,7 +88,7 @@ apply() {  # changed paths, one per line
     local command
     for command in "${remote[@]}"; do
         echo "+ $command"
-        ssh "root@$host" "bash -c '$command'"
+        remote_rw "$command"
     done
     if grep -qE '^(usr/local/bin/gamekid-(session|frontend|splash-cover)|usr/local/lib/gamekid/|etc/greetd/)' <<<"$changed"; then
         echo "The kiosk session changed: it applies at the next reboot (or systemctl restart greetd, which also stops Steam)."
@@ -102,7 +109,7 @@ if [[ $mode == check ]]; then
     exit 0
 fi
 changed=$(
-    sync_tree "$stage" ""
+    sync_tree "$stage" "" --rsync-path="gamekid-rw rsync"
     sync_tree "$here/rootfs/home/$user" "/home/$user" --chown="$user:$user" | sed "s|^|home/$user/|"
 )
 [[ -z $changed ]] || sed 's/^/installed: /' <<<"$changed"

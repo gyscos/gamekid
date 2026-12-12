@@ -15,6 +15,7 @@ RetroArch, the Humongous games in ScummVM, and a few Steam games through a hidde
 | `splash-overlay/` | Shows the splash over gamescope until ES-DE has drawn (`gamekid-splash-cover`) |
 | `hide-content-type/` | Keeps gamescope from setting the HDMI content type, which would blank the screen |
 | `i915-infoframe-fastset/` | Intel graphics driver patch: no screen blackout when the driver takes over at boot |
+| `scummvm/` | ScummVM package patched to save on quit, so that the Humongous games resume where they were left |
 | `splash.py` | Generates the splash image |
 | `dump_windows.sh` | Backup of the original Windows install, made before wiping it |
 
@@ -23,10 +24,25 @@ The scripts in `rootfs/usr/local/bin` each start with what they do. The main one
 - `gamekid-pad`: presents the PinSim's encoder as an Xbox 360 pad with the GameKid's button layout.
   Holding Select + Start for 2 s runs `gamekid-quit-game`, which closes whatever game is running.
 - `gamekid-link-roms`: builds ES-DE's game list from `/etc/gamekid/games.conf`.
+- `gamekid-scummvm-run`: starts a ScummVM game from its quit save, if there is one. Deleting
+  `~/saves/scummvm/<target>.s00` starts the game from the beginning.
+- `gamekid-rw COMMAND`: runs a command with the system partition writable (see below).
+
+## Read-only system
+
+The power cable can be pulled at any time, so `/` is mounted read-only. Only `/home` (saves,
+settings, Steam) and `/var` (logs, Wi-Fi networks, timers, package cache) are written in normal
+use, on btrfs, which survives a cut mid-write. The package database lives in `/usr/lib/pacman`
+(`/var/lib/pacman` links to it), so that snapshots and rollbacks keep it in step with the system.
+`/efi` is only mounted while something reads or writes it.
+
+System changes go through `gamekid-rw`, e.g. `gamekid-rw pacman -Syu`; the deploy scripts use it.
+pacman refuses to run without it.
 
 ## Changing things
 
-Edit the files here, then `./deploy gk2000`. It copies what changed, applies it (systemd, udev,
+Edit the files here, then `./deploy gk2000` (from freyja, `DEPLOY_BUILD_DIR` can point the build at
+scratch space). It copies what changed, applies it (systemd, udev,
 `gamekid-pad`, boot image) and says what still needs a reboot. When something was changed on the
 GameKid itself (for example a setting in an emulator's menu), `./deploy --check gk2000` shows it:
 copy the file back here, or the next deploy reverts it.
@@ -39,6 +55,7 @@ on the GameKid (it restarts ES-DE).
 The patched graphics driver is built for one kernel release, so `linux` is in `IgnorePkg` and
 kernel updates are done by hand, together with a rebuild of the driver; see
 `i915-infoframe-fastset/deploy`. A new kernel without it still works, with the boot blackout back.
+`scummvm` is held back the same way: `scummvm/deploy` builds and installs the patched package.
 
 ## Not in this repository
 

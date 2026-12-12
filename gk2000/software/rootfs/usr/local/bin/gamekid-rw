@@ -1,0 +1,31 @@
+#!/bin/bash
+# Usage: gamekid-rw COMMAND [ARG...]
+# Runs COMMAND with the root filesystem writable, then makes it read-only again.
+#
+# / is mounted read-only (fstab), so that a pulled power plug can't leave the system half-written;
+# /home and /var stay writable. System changes (pacman, deploy) go through this, e.g.
+#   gamekid-rw pacman -Syu
+# Only the / mount is switched (a bind remount): /home and /var, on the same btrfs filesystem, are
+# not affected. Calls are serialized; a nested call (from COMMAND) just runs its command.
+set -u
+
+lock=/run/gamekid-rw.lock
+
+if [[ -n ${GAMEKID_RW_HELD:-} ]]; then
+    exec "$@"
+fi
+exec 9>"$lock"
+flock 9
+export GAMEKID_RW_HELD=1
+
+mount -o remount,bind,rw /
+"$@"
+status=$?
+# Marks /etc and /var as up to date with /usr, as the first boot after an update would: otherwise
+# the update services that write to /etc (ldconfig, hwdb, sysusers) run at every boot and fail.
+/usr/lib/systemd/systemd-update-done
+sync
+if ! mount -o remount,bind,ro /; then
+    echo "gamekid-rw: / stays writable until the next boot (a file on it is still open for writing)" >&2
+fi
+exit "$status"

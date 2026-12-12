@@ -28,7 +28,7 @@ while read -r system path; do
             command="gamekid-steam-run $appid"
         else
             read -r target _artwork_appid title <<<"$path"
-            command="scummvm $target"
+            command="gamekid-scummvm-run $target"
         fi
         printf '#!/bin/sh\nexec %s\n' "$command" > "$out/$title.sh"
         chmod 755 "$out/$title.sh"

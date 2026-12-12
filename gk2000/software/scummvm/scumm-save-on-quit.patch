@@ -1,0 +1,21 @@
+--- a/engines/scumm/scumm.cpp
++++ b/engines/scumm/scumm.cpp
+@@ -2947,7 +2947,17 @@
+ 		}
+ 
+ 		if (shouldQuit()) {
+-			// TODO: Maybe perform an autosave on exit?
++			// With "save_on_quit" set, the game is saved to the autosave slot on quit, so it can
++			// resume from there (--save-slot). This also applies to HE games, whose saves from the
++			// menu are disabled: restoring one can leave the current room drawn wrong until the
++			// player leaves it (bug #3210).
++			if (ConfMan.hasKey("save_on_quit") && ConfMan.getBool("save_on_quit") && _saveLoadFlag == 0 &&
++				_currentRoom != 0) {
++				Common::String filename;
++				_saveLoadDescription = "Autosave";
++				if (!saveState(getAutosaveSlot(), false, filename))
++					warning("Could not save on quit to '%s'", filename.c_str());
++			}
+ 			runQuitScript();
+ 		}
+ 	}

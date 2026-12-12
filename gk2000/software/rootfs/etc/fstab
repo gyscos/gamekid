@@ -1,5 +1,7 @@
 # /dev/sdb3 LABEL=gk-system
-UUID=60c64915-08ef-4d28-a65e-9987e49fb73f	/         	btrfs     	rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@	0 0
+# / is read-only; system changes go through gamekid-rw. /home and /var are writable.
+UUID=60c64915-08ef-4d28-a65e-9987e49fb73f	/         	btrfs     	ro,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@	0 0
+UUID=60c64915-08ef-4d28-a65e-9987e49fb73f	/var      	btrfs     	rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@var	0 0
 
 # /dev/sdb3 LABEL=gk-system
 UUID=60c64915-08ef-4d28-a65e-9987e49fb73f	/home     	btrfs     	rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@home	0 0
@@ -14,7 +16,8 @@ UUID=60c64915-08ef-4d28-a65e-9987e49fb73f	/var/log  	btrfs     	rw,noatime,compr
 UUID=60c64915-08ef-4d28-a65e-9987e49fb73f	/var/cache/pacman/pkg	btrfs     	rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@pkg	0 0
 
 # /dev/sdb1 LABEL=GK_ESP
-UUID=F218-562B      	/efi      	vfat      	rw,relatime,fmask=0077,dmask=0077,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro	0 2
+# Mounted on access and unmounted after a minute idle, so it is rarely mounted when power is cut.
+UUID=F218-562B      	/efi      	vfat      	rw,relatime,noauto,x-systemd.automount,x-systemd.idle-timeout=60,fmask=0077,dmask=0077,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro	0 2
 
 # /dev/sda1 LABEL=gk-games
 UUID=d0cb4b74-6676-41af-9f3b-252410db24b7	/games    	btrfs     	rw,noatime,ssd,discard=async,space_cache=v2,subvol=/	0 0

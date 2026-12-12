@@ -3,6 +3,8 @@
 [repository]
 repository = "/mnt/nas-backups/rustic"
 password-file = "/etc/rustic/password"
+# / is read-only (gamekid-rw), so the cache lives in /var.
+cache-dir = "/var/cache/rustic"
 
 [forget]
 prune = true
@@ -19,7 +21,7 @@ sources = ["/", "/home", "/var/log", "/efi"]
 one-file-system = true
 globs = [
     "!/var/lib/iwd",  # Wi-Fi passphrase stays on this machine only
-    "!/root/.cache",
+    "!/var/cache/rustic",
     "!/home/*/.cache",
     "!/home/gamekid/.local/share/Steam/steamapps/common",
     "!/home/gamekid/.local/share/Steam/steamapps/shadercache",
