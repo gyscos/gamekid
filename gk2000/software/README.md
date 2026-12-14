@@ -13,9 +13,10 @@ RetroArch, the Humongous games in ScummVM, and a few Steam games through a hidde
 | `packages.txt` | Explicitly installed packages; `repo` ones come from AURCache |
 | `plymouth/gamekid/` | Boot splash theme; its `splash.png` also covers ES-DE's start |
 | `splash-overlay/` | Shows the splash over gamescope until ES-DE has drawn (`gamekid-splash-cover`) |
+| `lockscreen/` | The lock screen and play-time warnings, drawn over the game for `gamekid-timekeeper` |
 | `hide-content-type/` | Keeps gamescope from setting the HDMI content type, which would blank the screen |
 | `i915-infoframe-fastset/` | Intel graphics driver patch: no screen blackout when the driver takes over at boot |
-| `scummvm/` | ScummVM package patched to save on quit, so that the Humongous games resume where they were left |
+| `scummvm/` | ScummVM package patched to save on quit and on request (lock), so that the Humongous games resume where they were left |
 | `splash.py` | Generates the splash image |
 | `dump_windows.sh` | Backup of the original Windows install, made before wiping it |
 
@@ -24,6 +25,12 @@ The scripts in `rootfs/usr/local/bin` each start with what they do. The main one
 - `gamekid-pad`: presents the PinSim's encoder as an Xbox 360 pad with the GameKid's button layout.
   Holding Select + Start for 2 s runs `gamekid-quit-game`, which closes whatever game is running.
 - `gamekid-link-roms`: builds ES-DE's game list from `/etc/gamekid/games.conf`.
+- `gamekid-timekeeper`: play time limits per player (`/etc/gamekid/players.toml`, from
+  `players.example.toml`; the real copy, with the names, stays out of git). A player's NFC
+  cartridge unlocks the console; their caps, or taking the cartridge out, lock it again: the game is
+  saved where possible, frozen, and kept for the next player. Not enabled until the reader is in;
+  `gamekid-timekeeper send insert NAME` / `send remove` stand in for the reader when testing.
+- `gamekid-game-run`: ES-DE starts every game through it, in a scope the timekeeper can freeze.
 - `gamekid-scummvm-run`: starts a ScummVM game from its quit save, if there is one. Deleting
   `~/saves/scummvm/<target>.s00` starts the game from the beginning.
 - `gamekid-rw COMMAND`: runs a command with the system partition writable (see below).
@@ -63,7 +70,9 @@ kernel updates are done by hand, together with a rebuild of the driver; see
 ## Not in this repository
 
 - Secrets: the Wi-Fi passphrase (`/var/lib/iwd`), the backup repository password
-  (`/etc/rustic/password`; a copy is on freyja), the SSH host keys.
+  (`/etc/rustic/password`; a copy is on freyja), the SSH host keys, the MQTT login that
+  `gamekid-timekeeper` uses for Home Assistant (`/etc/gamekid/mqtt.toml`: host, port, username,
+  password).
 - Game files, BIOS files (`~/.config/retroarch/system`) and saves. Saves are backed up hourly with
   rustic (`backup.timer`), and snapper snapshots `/home` every hour.
 - The ES-DE theme (art-book-next, installed with ES-DE's theme downloader) and the artwork that

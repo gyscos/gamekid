@@ -8,3 +8,5 @@ gk2000/references/
 gk2000/onshape/try_up.json
 # Staging area of gk2000/software/deploy
 gk2000/software/build/
+# Players' names (template: gk2000/software/players.example.toml)
+gk2000/software/rootfs/etc/gamekid/players.toml

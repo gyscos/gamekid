@@ -1,17 +1,18 @@
 <?xml version="1.0"?>
 <!-- GameKid: one system holding every enabled game; each game's <altemulator> in the
-     gamelist (written by gamekid-link-roms) picks the command below. -->
+     gamelist (written by gamekid-link-roms) picks the command below. gamekid-game-run starts the
+     game where gamekid-timekeeper can freeze it when it locks the console. -->
 <systemList>
     <system>
         <name>games</name>
         <fullname>Games</fullname>
         <path>%ROMPATH%/games</path>
         <extension>.zip .ZIP .m3u .M3U .nds .NDS .sh</extension>
-        <command label="SNES">%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/snes9x_libretro.so %ROM%</command>
-        <command label="PlayStation">%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mednafen_psx_hw_libretro.so %ROM%</command>
-        <command label="Game Boy Advance">%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mgba_libretro.so %ROM%</command>
-        <command label="Nintendo DS">%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/melonds_libretro.so %ROM%</command>
-        <command label="Script">%EMULATOR_OS-SHELL% %ROM%</command>
+        <command label="SNES">/usr/local/bin/gamekid-game-run /usr/bin/retroarch -L /usr/lib/libretro/snes9x_libretro.so %ROM%</command>
+        <command label="PlayStation">/usr/local/bin/gamekid-game-run /usr/bin/retroarch -L /usr/lib/libretro/mednafen_psx_hw_libretro.so %ROM%</command>
+        <command label="Game Boy Advance">/usr/local/bin/gamekid-game-run /usr/bin/retroarch -L /usr/lib/libretro/mgba_libretro.so %ROM%</command>
+        <command label="Nintendo DS">/usr/local/bin/gamekid-game-run /usr/bin/retroarch -L /usr/lib/libretro/melonds_libretro.so %ROM%</command>
+        <command label="Script">/usr/local/bin/gamekid-game-run /bin/bash %ROM%</command>
         <platform>snes</platform>
         <theme>all</theme>
     </system>

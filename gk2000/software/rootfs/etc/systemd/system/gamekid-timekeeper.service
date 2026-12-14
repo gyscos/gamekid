@@ -1,0 +1,12 @@
+# Not enabled by deploy: it locks the console until a cartridge goes in, so enable it once the
+# NFC reader is installed (systemctl enable --now gamekid-timekeeper).
+[Unit]
+Description=GameKid play time limits: cartridge unlock and lock screen
+
+[Service]
+ExecStart=/usr/local/bin/gamekid-timekeeper
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

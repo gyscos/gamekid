@@ -1,0 +1,14 @@
+#!/bin/bash
+# Usage: gamekid-game-run COMMAND [ARGS...]
+# Runs a game (ES-DE's launch command) in the gamekid user's gamekid-game.scope, so that
+# gamekid-timekeeper can save, freeze and close it as one unit, and waits for it as ES-DE expects.
+# Steam runs its games in scopes of their own (app-steam-app<id>-<pid>.scope), which the
+# timekeeper freezes as well.
+set -u
+scope=gamekid-game.scope
+
+if systemctl --user --quiet is-active "$scope"; then
+    echo "$scope is still running: starting $1 outside it, where it can't be locked" >&2
+    exec "$@"
+fi
+exec systemd-run --user --scope --unit="$scope" --collect --quiet -- "$@"

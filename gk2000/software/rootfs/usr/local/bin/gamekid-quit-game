@@ -10,12 +10,14 @@
 # Run by gamekid-pad when Select + Start is held.
 set -u
 
-steam_game_pattern="reaper SteamLaunch AppId="
+# Steam's own helpers carry the reaper's command line in theirs, so the process name is checked too.
+steam_game_pattern="SteamLaunch AppId="
 
 pkill -TERM -x retroarch
 pkill -TERM -x scummvm
 
-for reaper in $(pgrep -f "$steam_game_pattern"); do
+for reaper in $(pgrep -x reaper); do
+    tr '\0' ' ' <"/proc/$reaper/cmdline" 2>/dev/null | grep -q "$steam_game_pattern" || continue
     supervisor=$(ps -o ppid= -p "$reaper" | tr -d ' ')
     if [[ $(ps -o comm= -p "$supervisor") == steam-runtime-s* ]]; then
         kill -TERM "$supervisor"

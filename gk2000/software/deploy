@@ -8,7 +8,7 @@
 #   rootfs/ (except home/gamekid)  -> /            root-owned
 #   rootfs/home/gamekid            -> /home/gamekid owned by gamekid
 #   plymouth/gamekid               -> /usr/share/plymouth/themes/gamekid
-#   hide-content-type, splash-overlay (built here) -> /usr/local/lib/gamekid
+#   hide-content-type, splash-overlay, gamekid-lockscreen (built here) -> /usr/local/lib/gamekid
 #   splash.ppm (from the Plymouth splash)          -> /usr/local/share/gamekid
 # Nothing is deleted on HOST. The patched i915 is deployed separately
 # (i915-infoframe-fastset/deploy), as it is built per kernel release.
@@ -20,7 +20,7 @@
 #
 # / is read-only on HOST: everything that writes to it goes through gamekid-rw (rootfs/usr/local/bin),
 # which must already be installed there.
-# Needs here: rsync, gcc, pkg-config + libdrm, libX11, ImageMagick. On HOST: rsync.
+# Needs here: rsync, gcc, pkg-config + libdrm, libX11, sdl3, sdl3_ttf, ImageMagick. On HOST: rsync.
 # Builds in ./build (not committed), or in $DEPLOY_BUILD_DIR.
 set -euo pipefail
 
@@ -44,6 +44,8 @@ build_stage() {
         "$here/hide-content-type/hide-content-type.c" $(pkg-config --cflags libdrm)
     cc -O2 -Wall -Wextra -o "$stage/usr/local/lib/gamekid/splash-overlay" \
         "$here/splash-overlay/splash-overlay.c" -lX11
+    cc -O2 -Wall -Wextra -o "$stage/usr/local/lib/gamekid/gamekid-lockscreen" \
+        "$here/lockscreen/lockscreen.c" $(pkg-config --cflags --libs sdl3 sdl3-ttf x11) -lm
     magick "$here/plymouth/gamekid/splash.png" -depth 8 "ppm:$stage/usr/local/share/gamekid/splash.ppm"
 }
 
@@ -84,6 +86,8 @@ apply() {  # changed paths, one per line
     grep -q '^etc/systemd/journal-upload.conf.d/' <<<"$changed" && remote+=("systemctl restart systemd-journal-upload")
     grep -qE '^usr/local/bin/gamekid-pad$|^etc/systemd/system/gamekid-pad' <<<"$changed" &&
         remote+=("systemctl restart gamekid-pad")
+    grep -qE '^usr/local/bin/gamekid-timekeeper$|^usr/local/lib/gamekid/gamekid-lockscreen$|^etc/gamekid/players' <<<"$changed" &&
+        remote+=("systemctl try-restart gamekid-timekeeper")
     if grep -qE '^etc/(mkinitcpio|plymouth)|^usr/share/plymouth/' <<<"$changed"; then
         remote+=("mkinitcpio -P >/dev/null && cp /efi/EFI/Linux/gamekid.efi /efi/EFI/BOOT/BOOTX64.EFI")
     fi

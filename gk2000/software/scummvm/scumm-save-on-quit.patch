@@ -1,21 +1,57 @@
 --- a/engines/scumm/scumm.cpp
 +++ b/engines/scumm/scumm.cpp
-@@ -2947,7 +2947,17 @@
+@@ -19,6 +19,8 @@
+  *
+  */
+ 
++#include <signal.h>
++
+ #include "common/config-manager.h"
+ #include "common/compression/clickteam.h"
+ #include "common/debug-channels.h"
+@@ -2763,7 +2765,30 @@
+ #pragma mark --- Main loop ---
+ #pragma mark -
+ 
++// Set by SIGUSR1: the main loop saves to the autosave slot at its next pass, as on quit (see
++// "save_on_quit" in go()). The GameKid's lock screen sends it just before it freezes the game.
++static volatile sig_atomic_t s_isSaveRequested = 0;
++
++static void handleSaveSignal(int) {
++	s_isSaveRequested = 1;
++}
++
+ Common::Error ScummEngine::go() {
++	// With "save_on_quit" set, the game is saved to the autosave slot on quit and on SIGUSR1, so it
++	// can resume from there (--save-slot). This also applies to HE games, whose saves from the menu
++	// are disabled: restoring one can leave the current room drawn wrong until the player leaves it
++	// (bug #3210).
++	auto saveToAutosaveSlot = [this](const char *when) {
++		if (!ConfMan.hasKey("save_on_quit") || !ConfMan.getBool("save_on_quit") || _saveLoadFlag != 0 ||
++			_currentRoom == 0)
++			return;
++		Common::String filename;
++		_saveLoadDescription = "Autosave";
++		if (!saveState(getAutosaveSlot(), false, filename))
++			warning("Could not save %s to '%s'", when, filename.c_str());
++	};
++	signal(SIGUSR1, handleSaveSignal);
++
+ #ifdef ENABLE_SCUMM_7_8
+ 	if (_game.id == GID_REBEL1) {
+ 		ScummEngine_v7 *vm7 = (ScummEngine_v7 *)this;
+@@ -2946,8 +2971,13 @@
+ 				VAR(VAR_LAST_FRAME_SCUMM_TIME) = _system->getMillis() - _lastWaitTime;
  		}
  
++		if (s_isSaveRequested) {
++			s_isSaveRequested = 0;
++			saveToAutosaveSlot("on request");
++		}
++
  		if (shouldQuit()) {
 -			// TODO: Maybe perform an autosave on exit?
-+			// With "save_on_quit" set, the game is saved to the autosave slot on quit, so it can
-+			// resume from there (--save-slot). This also applies to HE games, whose saves from the
-+			// menu are disabled: restoring one can leave the current room drawn wrong until the
-+			// player leaves it (bug #3210).
-+			if (ConfMan.hasKey("save_on_quit") && ConfMan.getBool("save_on_quit") && _saveLoadFlag == 0 &&
-+				_currentRoom != 0) {
-+				Common::String filename;
-+				_saveLoadDescription = "Autosave";
-+				if (!saveState(getAutosaveSlot(), false, filename))
-+					warning("Could not save on quit to '%s'", filename.c_str());
-+			}
++			saveToAutosaveSlot("on quit");
  			runQuitScript();
  		}
  	}

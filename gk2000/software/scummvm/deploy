@@ -5,10 +5,11 @@
 # sudo here) and installs it on HOST.
 #
 # The patch makes SCUMM games, the Humongous (HE) ones included, save to the autosave slot when
-# ScummVM quits, if the "save_on_quit" setting is on; gamekid-scummvm-run resumes from that save.
+# ScummVM quits or gets SIGUSR1 (sent by gamekid-timekeeper when it locks the console), if the
+# "save_on_quit" setting is on; gamekid-scummvm-run resumes from that save.
 # scummvm is in IgnorePkg on the GameKid. To update it: take Arch's new PKGBUILD
 # (https://gitlab.archlinux.org/archlinux/packaging/packages/scummvm), apply the same changes as
-# in this PKGBUILD (the patch in source and prepare(), pkgrel with a ".1"), refresh the patch if
+# in this PKGBUILD (the patch in source and prepare(), pkgrel with a ".N" suffix), refresh the patch if
 # it no longer applies, then run this.
 set -euo pipefail
 

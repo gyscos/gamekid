@@ -1,0 +1,33 @@
+# Who plays on the GameKid, read by gamekid-timekeeper (restart it after a change).
+#
+# Template: copy to rootfs/etc/gamekid/players.toml (not in git: it holds the players' names) and
+# fill in. deploy installs that copy.
+#
+# Each player has one or more NFC cartridges: the factory UIDs of their tags, as hex
+# ("04a1b2c3d4e5f6"). A player without "caps" plays without limits. Caps are in minutes:
+#   session = longest continuous play; a break of at least "wait" starts a new session
+#   daily   = total play per day; days start at day_start
+#   wait    = how long the player waits after a session reaches its cap
+# Caps changed in Home Assistant override these defaults (gamekid-timekeeper keeps them).
+
+day_start = "04:00"
+idle_lock_min = 10  # no input for this long locks the console and stops the clock
+
+[players.Player1]
+colour = [150, 92, 200]
+cartridges = []
+caps = { session = 5, daily = 10, wait = 60 }
+
+[players.Player2]
+colour = [52, 116, 206]
+cartridges = []
+caps = { session = 5, daily = 10, wait = 60 }
+
+[players.Player3]
+colour = [46, 160, 104]
+cartridges = []
+caps = { session = 5, daily = 10, wait = 60 }
+
+[players.Adult]
+colour = [200, 160, 60]
+cartridges = []
