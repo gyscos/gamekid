@@ -447,6 +447,13 @@ One mains inlet and one PSU feed everything; no internal power strip or separate
   - Button LEDs: 5 V LEDs from the encoder's LED outputs if the total is < ~400 mA (about 10-12 buttons at 20-30 mA). Otherwise feed them from the PSU 5 V (Molex) through the encoder or a small driver.
   - 12 V LEDs would need the PSU 12 V.
 - **Amp**: PSU 5 V (PAM8403) or 12 V (TPA3110/3116 class) from a Molex/SATA lead, with audio from the board's line-out. A shared ground avoids loops; if class-D whine appears, add an LC filter or a USB DAC.
+  - **Lesson from GK2000 (2026-12-11): plan a ground-loop isolator in the audio input.** GK2000's PAM8403, powered from
+    a buck converter on the PC's 12 V, put noise into both the speakers and the headphones: the amp's current pulses
+    returned partly through the audio cable's ground. Cutting the amp's audio ground fixed the headphones but not the
+    speakers. Fix: a stereo audio isolation transformer (the 3.5 mm car-audio type, ~$5-10, plugs cut off) between
+    the headphone jack's switch lugs and the amp, with the amp's G on its output side. With an ATX PSU the ground
+    wires are thicker, so the noise may be lower, but the loop is the same (Molex ground and line-out ground both
+    lead to the PSU). Also: ground the volume pot's metal body, power the amp with thick (20-22 AWG), twisted leads.
 - **Fans**: board headers (see 6g/6d-ter).
 - **Power button**: illuminated 24 mm arcade button wired to the board's front-panel header (PWR_SW plus PWR_LED). Put it where kids won't hit it by accident: the right side near the back, or recessed. Short press = OS shutdown, hold 4 s = hard off.
   - Optional: BIOS "power on by USB" (needs ErP off) so pressing Start wakes it. Side effect: USB standby power keeps the button LEDs lit while off. ErP on = LEDs fully off, but no USB wake.
