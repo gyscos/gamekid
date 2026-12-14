@@ -88,6 +88,28 @@ Screw policy (user, 2026-11-28; US-sourced hardware):
   into the same bank can make it renegotiate and drop the output for a moment, which resets the PC: keep the bank's
   other ports free while playing.
 
+## Power input options (for further units)
+
+The unit runs on a 12 V bus (the two lever connectors on U6) that feeds the PC, the screen driver and the amp's
+5 V buck. Pick the inlet per unit; `onshape/laser_boards.py --power-inlet` cuts U7 and U6 for it (boards 1 and 3
+change, the others are the same):
+
+| | `usb-c` (this unit) | `dc-jack` |
+|---|---|---|
+| Buy | PD trigger board (set to 20 V) + 20 V -> 12 V 5 A buck (~$12-15) | panel-mount 5.5 x 2.1 jack with a pigtail, M8 thread at least 8 long (5.1 ply + nut), 18-20 AWG leads (~$2-3) |
+| Print | P7 | nothing |
+| U7 / U6 | 19 x 17 hole, "20V"; P7's 2 screw holes and the buck's 2 pilots in U6 | Ø8 hole (`--dc-jack-hole-mm`: measure the jack), "12V"; U6 without those 4 holes |
+| Wiring | trigger -> buck -> lever connectors | pigtail -> lever connectors; leave ~25 cm of slack, or open the levers, to lift U7 off |
+| Wall power | USB-C PD charger with 20 V, 65 W (~$20-35) | 12 V 5 A adapter, 5.5 x 2.1, centre positive (~$12-15) |
+| Battery bank | any bank with 20 V: 20 V x 3 A = 60 W, ample | USB-C PD -> 12 V 5.5 x 2.1 trigger cable (~$6-10) and a bank that lists 12 V (optional in PD: many offer only 5 / 9 / 15 / 20 V); 12 V x 3 A = 36 W, see below |
+
+- `dc-jack` on a 3 A bank: the Beelink's own adapter is 12 V 3 A, but here the screen (~6-8 W) and the amp (~1 W)
+  share it. The N100 is set to 20 W sustained and 25 W bursts (read on gk2000, 2026-12-14) and reviews measure the PC
+  alone peaking near 33 W, so the unit can reach ~40 W in a demanding Steam game; a bank that cuts out on overload
+  resets the PC. Retro games stay far below (~15-20 W for the unit). For 3 A banks, cap the N100 to 15 W
+  sustained, 20 W bursts (`software/README.md`, "Power limit").
+- A 19 V laptop adapter's 5.5 x 2.5 plug also fits a 5.5 x 2.1 jack: hence the engraved "12V".
+
 ## Total
 
 **About $50-90**, or ~$50-65 without the finish and with all M3 screws from stock.

@@ -384,6 +384,11 @@ Front-view coordinates (X, Z):
   - USB-C power inlet: **plain hole 19 x 17**, X 425.5..444.5, Z 12.5..29.5 , centred on the receptacle axis
     (435, 21); P7's nose is 18.4 x 16.4 since 2026-12-08 (0.3 per side; laid out for an 18 x 16 nose + 0.5); no screws in U7. 6.2 mm of wood below it (min 6), 27.9 mm to the
     nearest intake vent. U7 lifts off straight back (+Y) over the nose (see P7);
+  - **DC-jack layout (2026-12-14, for further units):** `laser_boards.py --power-inlet dc-jack` replaces this hole
+    with a Ø8 hole on the same centre (435, 21) for a panel-mount 12 V barrel jack with a pigtail (M8 thread,
+    `--dc-jack-hole-mm`), engraves "12V" instead of "20V" (2 above the hole), and leaves out U6's P7 screw holes and
+    buck pilots; no P7, PD board or buck. The shell model keeps the USB-C layout. The bottom cleat's gap stays (the
+    jack's nut sits in it). BOM: "Power input options".
   - (no rear I/O: Ethernet dropped 2026-11-26);
   - vents: graded triangle tiling (side 18, web 3.5, triangles shrink to 0.3 scale towards the band ends), intake band
     X 37..403 Z 20..70, exhaust band X 37..445.6 Z 200..248 (chosen 2026-11-27; preview script `vent_preview.py`).

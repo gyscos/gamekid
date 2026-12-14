@@ -21,7 +21,13 @@ The model keeps t = 5.16, so its sockets leave 0.06 of play on a 5.1 board.
 Colours (one Glowforge step each): red stroke = inner cuts, green stroke = part outlines (cut them last, after the red
 step), blue stroke = score, black fill = engrave, grey stroke = board outline (set to "ignore").
 
-Usage: laser_boards.py SHELL.step OUT_DIR [--kerf-mm 0.75] [--thickness-mm 5.1]
+Power inlet (--power-inlet): usb-c (default, the built unit) cuts U7's rectangular hole for P7's nose and engraves
+"20V"; dc-jack is for a unit fed with 12 V through a panel-mount barrel jack with a pigtail (no P7, no PD trigger, no
+buck converter: the pigtail goes to the lever connectors). It cuts a round hole for the jack's thread instead
+(--dc-jack-hole-mm, measure the jack), engraves "12V", and leaves out the U6 holes of P7 and of the buck converter.
+The shell model only has the USB-C layout; the dc-jack changes are made here.
+
+Usage: laser_boards.py SHELL.step OUT_DIR [--kerf-mm 0.75] [--thickness-mm 5.1] [--power-inlet dc-jack]
 """
 
 from __future__ import annotations
@@ -32,13 +38,14 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from xml.etree import ElementTree
 
 import numpy as np
 from build123d import Plane, Vector, import_step
 from shapely import affinity
-from shapely.geometry import MultiPolygon, Polygon, box
+from shapely.geometry import MultiPolygon, Point, Polygon, box
 from shapely.ops import unary_union
 from step_labels import step_label
 
@@ -89,6 +96,23 @@ SIDE_CSK_DIAMETER_MM = 6.8
 SIDE_SMALL_HOLE_MM2 = 50.0
 """Panel openings smaller than this are the cup bolt holes (countersunk); larger ones are kept as cut."""
 MIN_ENGRAVE_AREA_MM2 = 0.5
+INLET_CENTRE_XZ_MM = (435.0, 21.0)
+"""Centre of U7's power inlet hole (vent_preview.INLET), in either layout."""
+U7_OUTER_Y_MM = 150.0
+USB_C_ONLY_U6_HOLES_XY_MM = ((435.0, 122.0), (435.0, 132.0), (394.5, 75.0), (445.5, 75.0))
+"""U6 holes used only by the USB-C layout: P7's two M3 screws and the buck converter's two pilots."""
+DC_JACK_HOLE_MM = 8.0
+"""Typical panel-mount 5.5 x 2.1 jack with an M8 thread."""
+DC_JACK_LABEL_GAP_MM = 2.0
+"""Wood between the top of the jack hole and the "12V" label."""
+
+
+class PowerInlet(StrEnum):
+    USB_C = "usb-c"
+    DC_JACK = "dc-jack"
+
+
+INLET_LABELS = {PowerInlet.USB_C: "20V", PowerInlet.DC_JACK: "12V"}
 COUPON_FINGER_MM = 32.17
 COUPON_SLOT_OFFSETS_MM = [-0.2, -0.15, -0.1, -0.05, 0.0, 0.05, 0.1, 0.15, 0.2]
 """Comb slot widths relative to thickness - kerf: a snug slot of drawn width w means kerf = measured thickness - w."""
@@ -197,12 +221,18 @@ def traced_rings(layer) -> list[list[list[tuple[float, float]]]]:
     return [feat["geometry"]["coordinates"] for feat in gj["features"]]
 
 
-def u7_engraving(frame: Frame) -> MultiPolygon:
-    """Logo + 20V label (art/back_overlay.decal) traced to filled polygons, in U7's projected frame."""
+def u7_engraving(frame: Frame, power_inlet: PowerInlet, dc_jack_hole_mm: float) -> MultiPolygon:
+    """Logo + voltage label (art/back_overlay.decal) traced to filled polygons, in U7's projected frame. The label
+    sits above the inlet hole of the chosen layout."""
     import back_overlay as bo
+    import engraving2 as eg
     import vent_preview as vp
 
     bo.DECAL_PX_PER_MM = ENGRAVE_PX_PER_MM
+    eg.INLET_LABEL = INLET_LABELS[power_inlet]
+    if power_inlet is PowerInlet.DC_JACK:
+        eg.INLET_LABEL_GAP_MM = DC_JACK_LABEL_GAP_MM
+        vp.INLET = (*INLET_CENTRE_XZ_MM, dc_jack_hole_mm, dc_jack_hole_mm)
     img = bo.decal()
     h = img.size[1]
     polys = []
@@ -306,13 +336,38 @@ def side_marks(frame: Frame, outline: Polygon) -> PanelMarks:
     return PanelMarks(engrave=to_yz(marks.engrave), score=to_yz(marks.score))
 
 
-PANEL_MARKS = {
-    "U7": lambda frame, outline: PanelMarks(engrave=u7_engraving(frame)),
-    "U4": lambda frame, outline: PanelMarks(engrave=u4_engraving(frame)),
-    "U1": side_marks,
-    "U2": side_marks,
-}
-"""Panels with marks on their outer face: (drawing frame, panel outline as modelled) -> PanelMarks."""
+def panel_marks(power_inlet: PowerInlet, dc_jack_hole_mm: float) -> dict:
+    """Panels with marks on their outer face: (drawing frame, panel outline as modelled) -> PanelMarks."""
+    return {
+        "U7": lambda frame, outline: PanelMarks(engrave=u7_engraving(frame, power_inlet, dc_jack_hole_mm)),
+        "U4": lambda frame, outline: PanelMarks(engrave=u4_engraving(frame)),
+        "U1": side_marks,
+        "U2": side_marks,
+    }
+
+
+def fill_opening(outline: Polygon | MultiPolygon, point: tuple[float, float]) -> Polygon | MultiPolygon:
+    """The outline with the one opening that contains `point` (drawing frame) filled in."""
+    polygons = list(getattr(outline, "geoms", [outline]))
+    filled, hits = [], 0
+    for poly in polygons:
+        keep = [ring for ring in poly.interiors if not Polygon(ring).contains(Point(point))]
+        hits += len(poly.interiors) - len(keep)
+        filled.append(Polygon(poly.exterior, keep))
+    if hits != 1:
+        raise RuntimeError(f"{hits} openings contain {point}")
+    return unary_union(filled)
+
+
+def dc_jack_layout(name: str, outline, frame: Frame, dc_jack_hole_mm: float):
+    """Turns a panel outline from the USB-C layout into the DC-jack one (see the module docstring)."""
+    if name == "U7":
+        centre = frame.project((INLET_CENTRE_XZ_MM[0], U7_OUTER_Y_MM, INLET_CENTRE_XZ_MM[1]))
+        return fill_opening(outline, centre).difference(Point(centre).buffer(dc_jack_hole_mm / 2, quad_segs=64))
+    if name == "U6":
+        for x, y in USB_C_ONLY_U6_HOLES_XY_MM:
+            outline = fill_opening(outline, frame.project((x, y, 0.0)))
+    return outline
 
 
 # ----------------------------------------------------------------------------- SVG
@@ -484,8 +539,12 @@ def main() -> None:
     ap.add_argument("out_dir", type=Path)
     ap.add_argument("--kerf-mm", type=float, default=0.75)
     ap.add_argument("--thickness-mm", type=float, default=5.1, help="measured sheet thickness: the coupon (finger depth, slot comb range) and previews; the panels use the model's t")
+    ap.add_argument("--power-inlet", type=PowerInlet, choices=list(PowerInlet), default=PowerInlet.USB_C)
+    ap.add_argument("--dc-jack-hole-mm", type=float, default=DC_JACK_HOLE_MM,
+                    help="U7 hole for the jack's thread (dc-jack layout)")
     args = ap.parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
+    marks_of = panel_marks(args.power_inlet, args.dc_jack_hole_mm)
 
     shapes = {step_label(ch): ch for ch in import_step(str(args.step)).children}
     parts: dict[str, Placed] = {}
@@ -493,8 +552,11 @@ def main() -> None:
         hits = [s for label, s in shapes.items() if label.startswith(view.label_prefix)]
         if len(hits) != 1:
             raise RuntimeError(f"{name}: {len(hits)} bodies labelled {view.label_prefix}*")
+        frame = frame_of(view)
         outline = panel_outline(hits[0], view)
-        marks = PANEL_MARKS[name](frame_of(view), outline) if name in PANEL_MARKS else PanelMarks()
+        if args.power_inlet is PowerInlet.DC_JACK:
+            outline = dc_jack_layout(name, outline, frame, args.dc_jack_hole_mm)
+        marks = marks_of[name](frame, outline) if name in marks_of else PanelMarks()
         if view.is_kerf_compensated:
             outline = outline.buffer(args.kerf_mm / 2, join_style=2)
         engraving = marks.engrave
@@ -511,7 +573,8 @@ def main() -> None:
         print(f"{name}: {p.width:.2f} x {p.height:.2f} mm, {holes} openings")
 
     boards = []
-    b = Board("board1_U7_back", "Board 1: U7 back panel (outer face up; engrave = logo + 20V)")
+    inlet_label = INLET_LABELS[args.power_inlet]
+    b = Board("board1_U7_back", f"Board 1: U7 back panel (outer face up; engrave = logo + {inlet_label})")
     (y,) = stack_y([parts["U7"].height])
     place(b, parts["U7"], (BOARD_W_MM - parts["U7"].width) / 2, y)
     boards.append(b)

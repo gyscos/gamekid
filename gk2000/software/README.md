@@ -67,6 +67,19 @@ kernel updates are done by hand, together with a rebuild of the driver; see
 `i915-infoframe-fastset/deploy`. A new kernel without it still works, with the boot blackout back.
 `scummvm` is held back the same way: `scummvm/deploy` builds and installs the patched package.
 
+## Power limit (12 V units on 3 A battery banks)
+
+A unit built with the 12 V barrel jack (`build-b-bom.md`, "Power input options") gets only 36 W from a 3 A bank,
+and the N100's default limits (20 W sustained, 25 W bursts) can take the whole unit to ~40 W. To cap it, add
+`rootfs/etc/tmpfiles.d/gamekid-power-cap.conf` for that unit (it applies at boot; values in microwatts):
+
+```
+w /sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw - - - - 15000000
+w /sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw - - - - 20000000
+```
+
+Not needed for the USB-C units, which draw 20 V (60 W from 3 A).
+
 ## Not in this repository
 
 - Secrets: the Wi-Fi passphrase (`/var/lib/iwd`), the backup repository password
