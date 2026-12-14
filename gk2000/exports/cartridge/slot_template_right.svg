@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="279.4mm" height="215.89999999999998mm" viewBox="0 0 279.4 215.89999999999998">
+<rect width="100%" height="100%" fill="#fff"/>
+<line x1="267.40" y1="20.00" x2="55.10" y2="20.00" stroke="#c00000" stroke-width="0.5" stroke-dasharray="3 1.5"/>
+<line x1="267.40" y1="20.00" x2="267.40" y2="94.75" stroke="#c00000" stroke-width="0.5" stroke-dasharray="3 1.5"/>
+<text x="161.25" y="18.00" font-family="DejaVu Sans, sans-serif" font-size="3.2" font-weight="bold" text-anchor="middle" fill="#c00000">CUT HERE, then butt against the panel's BACK edge</text>
+<g transform="rotate(-90 263.40 50.00)"><text x="263.40" y="50.00" font-family="DejaVu Sans, sans-serif" font-size="3.2" font-weight="bold" text-anchor="middle" fill="#c00000">CUT HERE: RIGHT side edge</text></g>
+<circle cx="86.15" cy="61.70" r="19.05" fill="none" stroke="#000" stroke-width="0.4"/>
+<line x1="80.15" y1="61.70" x2="92.15" y2="61.70" stroke="#000" stroke-width="0.25"/>
+<line x1="86.15" y1="55.70" x2="86.15" y2="67.70" stroke="#000" stroke-width="0.25"/>
+<circle cx="86.15" cy="61.70" r="0.6" fill="#000"/>
+<line x1="86.15" y1="42.65" x2="16.10" y2="42.65" stroke="#000" stroke-width="0.3" stroke-dasharray="4 2"/>
+<line x1="86.15" y1="80.75" x2="16.10" y2="80.75" stroke="#000" stroke-width="0.3" stroke-dasharray="4 2"/>
+<text x="16.10" y="62.90" font-family="DejaVu Sans, sans-serif" font-size="3" font-weight="normal" text-anchor="start" fill="#000">to the other hole</text>
+<line x1="267.40" y1="88.75" x2="86.15" y2="88.75" stroke="#000" stroke-width="0.2"/>
+<text x="176.77" y="87.55" font-family="DejaVu Sans, sans-serif" font-size="3" font-weight="normal" text-anchor="middle" fill="#000">181.2 mm from the side edge</text>
+<line x1="135.20" y1="20.00" x2="135.20" y2="61.70" stroke="#000" stroke-width="0.2"/>
+<g transform="rotate(-90 134.00 40.85)"><text x="134.00" y="40.85" font-family="DejaVu Sans, sans-serif" font-size="3" font-weight="normal" text-anchor="middle" fill="#000">41.7 mm</text></g>
+<text x="86.15" y="39.65" font-family="DejaVu Sans, sans-serif" font-size="3.2" font-weight="bold" text-anchor="middle" fill="#000">centre punch here: 1.50 in (38.1 mm) bit</text>
+<text x="16.00" y="177.90" font-family="DejaVu Sans, sans-serif" font-size="3.2" font-weight="normal" text-anchor="start" fill="#000">GameKid 2000 cartridge slot, right hole. Print at 100 % (actual size), then check the scale bar.</text>
+<text x="16.00" y="183.40" font-family="DejaVu Sans, sans-serif" font-size="3.2" font-weight="normal" text-anchor="start" fill="#000">Hole centres 120.1 mm apart: measure between the two punch marks before drilling.</text>
+<text x="16.00" y="188.90" font-family="DejaVu Sans, sans-serif" font-size="3.2" font-weight="normal" text-anchor="start" fill="#000">Straight cuts tangent to both holes, 22.7 and 60.8 mm from the back edge.</text>
+<line x1="163.40" y1="197.90" x2="263.40" y2="197.90" stroke="#000" stroke-width="0.5"/>
+<line x1="163.40" y1="194.90" x2="163.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<line x1="173.40" y1="196.40" x2="173.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<line x1="183.40" y1="196.40" x2="183.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<line x1="193.40" y1="196.40" x2="193.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<line x1="203.40" y1="196.40" x2="203.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<line x1="213.40" y1="194.90" x2="213.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<line x1="223.40" y1="196.40" x2="223.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<line x1="233.40" y1="196.40" x2="233.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<line x1="243.40" y1="196.40" x2="243.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<line x1="253.40" y1="196.40" x2="253.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<line x1="263.40" y1="194.90" x2="263.40" y2="197.90" stroke="#000" stroke-width="0.3"/>
+<text x="213.40" y="193.90" font-family="DejaVu Sans, sans-serif" font-size="3" font-weight="normal" text-anchor="middle" fill="#000">scale check: 100 mm</text>
+</svg>

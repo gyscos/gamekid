@@ -51,6 +51,7 @@ Screw policy (user, 2026-11-28; US-sourced hardware):
 | M3 x 10 button head (ISO 7380, hex), up through U6 | 9 | (stock) | P5 cradle (2 into the front inserts, 2 into M3 nuts in the back rail: tip flush with the PC's underside), P6 (2), P7 (2): plain 3.4 holes in U6, 4 mm in each M3 x 5 x 4 insert | 6 |
 | M3 x 6 button head (ISO 7380, hex) | 4 | (stock) | P1: encoder board onto the tray's inserts (or 4 x M2.5 x 6 hex / Torx self-tapping if the board holes are under 3.2) | 4 |
 | M3 x 12 button head (ISO 7380, hex) | 4 | (stock) | the 4 rubber feet: 2 through the PinSim's front feet + S1 into the P2 inserts, 2 through the U6 back feet + U6 | 4 (PinSim), 6 (U6) |
+| M2 x 5 self-tapping screws for plastics (or the Voron kits' M2 x 10, cut to 5) | 4 | (owned) | NFC reader (A73E) onto the 4 posts on P17's back wall, from inside the cabinet (pilots 1.6 x 4 deep; 1.8 for ST2.2 screws). No longer than 5, or 6 with a 0.5 washer: the pilot's end is 0.6 from the cartridge's slot | after the build |
 | M3 nuts + M3 washers (7 mm OD) | 2 + 2 | (stock) | U6 foot bolts, inside on U6 | 6 |
 | M3 x 10 button head (ISO 7380, hex) | 2 | (stock) | S1 back corners into the P2 inserts (no feet there) | 4 |
 | M3 heat-set inserts, Voron-style Ø5 x 4 (pockets Ø4.7) | 8 | (owned) | 4 in P1, 4 in P2; on top of those for P7 and the other holders, and 4 in the carrier arms on P4L / P4R (W1), 8 for the speakers | 2 |
