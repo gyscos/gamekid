@@ -454,6 +454,21 @@ One mains inlet and one PSU feed everything; no internal power strip or separate
     the headphone jack's switch lugs and the amp, with the amp's G on its output side. With an ATX PSU the ground
     wires are thicker, so the noise may be lower, but the loop is the same (Molex ground and line-out ground both
     lead to the PSU). Also: ground the volume pot's metal body, power the amp with thick (20-22 AWG), twisted leads.
+- **Power monitoring (user, 2026-12-14: wanted; ESP32-C3 SuperMini boards owned):** per-branch power for the screen
+  and the speakers, published over MQTT so both the PC and Home Assistant get it.
+  - Sensors: one **INA226 module per DC branch** on the PSU leads (screen driver or its USB-C PD module, amp; a third
+    for the LEDs if wanted), all on one I2C bus (addresses set by the A0 / A1 pads). Each reads bus voltage, current
+    and power up to 36 V. Pick modules with an **R010 shunt** (0.01 ohm: up to 8 A, 0.25 mA steps); the common R100
+    shunt stops at 0.8 A, too low for a 12 V screen. (An INA3221 does 3 channels on one board but stops at 26 V and
+    1.6 A with its stock shunts.) ~$2-3 each.
+  - ESP32-C3 SuperMini with **ESPHome** (`ina226` sensors, `mqtt:` to the same broker as gamekid-timekeeper, so HA
+    picks the sensors up by discovery and the PC subscribes). I2C on two free GPIOs, not the strapping pins 2 / 8 / 9.
+    Power it from the PSU's 5 V standby (purple wire) to also see standby draw, or a switched 5 V lead if not.
+  - The PC itself: the CPU and GPU report their own power (`zenpower` / RAPL for the Ryzen package, `amdgpu`
+    `power1_average` for the RX 6600), most of the PC's draw but not all of it (board, RAM, SSD, fans, PSU losses).
+    For the true total, a smart plug with metering (ESPHome or Shelly, ~$10-20) on the cabinet's mains lead; the PC
+    is then the total minus the INA226 branches (divided by the PSU efficiency, ~0.9).
+  - Cost ~$10 for the sensors and wiring (the C3 is owned), plus the plug if wanted.
 - **Fans**: board headers (see 6g/6d-ter).
 - **Power button**: illuminated 24 mm arcade button wired to the board's front-panel header (PWR_SW plus PWR_LED). Put it where kids won't hit it by accident: the right side near the back, or recessed. Short press = OS shutdown, hold 4 s = hard off.
   - Optional: BIOS "power on by USB" (needs ErP off) so pressing Start wakes it. Side effect: USB standby power keeps the button LEDs lit while off. ErP on = LEDs fully off, but no USB wake.
