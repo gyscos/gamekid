@@ -5,10 +5,11 @@ about 24 mm across: every label stays within LABEL_MAX_MM so it sits on the cap'
 Letters use the cartridges' rounded font (cartridge.py); the icons are drawn here with strokes of
 at least MIN_STROKE_MM, so that the vinyl weeds cleanly.
 
-Two files:
+Three files:
     button_labels.cricut.svg    only the labels, filled black, sized in mm: import it into Design
                                 Space as is (adhesive vinyl: not mirrored)
-    button_labels.preview.svg   the same on outlines of the caps, with the button names
+    button_labels.packed.svg    the same labels packed tightly, for a scrap of vinyl
+    button_labels.preview.svg   the labels on outlines of the caps, with the button names
 
 Run from this directory:
     uv run -q --with shapely --with fonttools python button_labels.py OUT_DIR
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,6 +39,7 @@ ICON_MM = 12.0
 MIN_STROKE_MM = 1.8
 CELL_MM = 32.0
 MARGIN_MM = 6.0
+PACK_GAP_MM = 3.0  # between packed labels, so that each weeds and peels on its own
 CAPTION_MM = 3.0  # preview only
 
 
@@ -107,11 +110,11 @@ def labels() -> list[list[Label]]:
     """Rows of labels, as laid out on the sheet."""
     return [
         [Label(f"{letter}", text_label(letter, LETTER_H_MM)) for letter in "ABXY"],
-        [Label("left flipper", text_label("L", LETTER_H_MM)), Label("right flipper", text_label("R", LETTER_H_MM)),
-         Label("column 3, top", text_label("L2", PAIR_H_MM)), Label("column 3, bottom", text_label("R2", PAIR_H_MM))],
+        [Label("column 1, top", text_label("L", LETTER_H_MM)), Label("column 3, top", text_label("R", LETTER_H_MM)),
+         Label("left flipper", text_label("L2", PAIR_H_MM)), Label("right flipper", text_label("R2", PAIR_H_MM))],
         [Label("Start", play_icon()), Label("Select", view_icon()),
-         Label("col. 3 top: save (alt.)", tray_arrow(is_up=False)),
-         Label("col. 3 bottom: load (alt.)", tray_arrow(is_up=True))],
+         Label("col. 1 top: save (alt.)", tray_arrow(is_up=False)),
+         Label("col. 3 top: load (alt.)", tray_arrow(is_up=True))],
     ]
 
 
@@ -149,6 +152,75 @@ def sheet(rows: list[list[Label]], is_preview: bool) -> str:
             f'viewBox="0 0 {width} {height}">\n' + "\n".join(body) + "\n</svg>\n")
 
 
+@dataclass(frozen=True)
+class Placement:
+    label: Label
+    x_mm: float  # bounding box's lower left corner on the sheet, y up
+    y_mm: float
+
+
+@dataclass(frozen=True)
+class Packing:
+    placements: list[Placement]
+    width_mm: float  # of the labels' ink together
+    height_mm: float
+
+
+def row_pack(labels: list[Label], row_count: int) -> Packing:
+    """labels in row_count rows of about equal width (widest label first into the narrowest row),
+    each row as tall as its tallest label, PACK_GAP_MM apart; each row keeps the labels' order."""
+    rows: list[list[Label]] = [[] for _ in range(row_count)]
+    for label in sorted(labels, key=lambda label: -width_of(label.shape)):
+        min(rows, key=row_width).append(label)
+    rows = [sorted(row, key=labels.index) for row in rows if row]
+    placements = []
+    y_top = 0.0  # rows go down from y 0, shifted up at the end
+    for row in rows:
+        row_h = max(height(label.shape) for label in row)
+        x = 0.0
+        for label in row:  # centred in the row's height
+            placements.append(Placement(label, x, y_top - row_h / 2 - height(label.shape) / 2))
+            x += width_of(label.shape) + PACK_GAP_MM
+        y_top -= row_h + PACK_GAP_MM
+    total_h = -(y_top + PACK_GAP_MM)
+    shifted = [Placement(p.label, p.x_mm, p.y_mm + total_h) for p in placements]
+    return Packing(shifted, max(row_width(row) for row in rows), total_h)
+
+
+def row_width(row: list[Label]) -> float:
+    return sum(width_of(label.shape) for label in row) + PACK_GAP_MM * max(len(row) - 1, 0)
+
+
+def width_of(shape: BaseGeometry) -> float:
+    x0, _, x1, _ = shape.bounds
+    return x1 - x0
+
+
+def height(shape: BaseGeometry) -> float:
+    _, y0, _, y1 = shape.bounds
+    return y1 - y0
+
+
+def packings(labels: list[Label]) -> Iterator[Packing]:
+    """One packing per row count."""
+    for row_count in range(1, len(labels) + 1):
+        yield row_pack(labels, row_count)
+
+
+def packed_sheet(labels: list[Label]) -> str:
+    """The labels packed in rows, the row count giving the shortest longest side, with no margin."""
+    best = min(packings(labels), key=lambda packing: max(packing.width_mm, packing.height_mm))
+    body = []
+    for placement in best.placements:
+        x0, y0, _, _ = placement.label.shape.bounds
+        shape = translate(placement.label.shape, placement.x_mm - x0, placement.y_mm - y0)
+        body.append(f'<path d="{svg_path(shape, best.height_mm)}" fill="#000" fill-rule="evenodd">'
+                    f'<title>{placement.label.button}</title></path>')
+    width, height_mm = round(best.width_mm, 2), round(best.height_mm, 2)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}mm" height="{height_mm}mm" '
+            f'viewBox="0 0 {width} {height_mm}">\n' + "\n".join(body) + "\n</svg>\n")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out_dir", type=Path)
@@ -157,6 +229,7 @@ def main() -> None:
     rows = labels()
     (out_dir / "button_labels.cricut.svg").write_text(sheet(rows, is_preview=False))
     (out_dir / "button_labels.preview.svg").write_text(sheet(rows, is_preview=True))
+    (out_dir / "button_labels.packed.svg").write_text(packed_sheet([label for row in rows for label in row]))
 
 
 if __name__ == "__main__":
