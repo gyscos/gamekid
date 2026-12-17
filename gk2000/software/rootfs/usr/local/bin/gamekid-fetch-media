@@ -24,6 +24,8 @@ STEAM_CACHE = pathlib.Path("/home/gamekid/.local/share/Steam/appcache/librarycac
 NO_STEAM_ARTWORK = "-"  # in a scummvm line of GAMES_CONF, in place of a Steam app id
 OWNER = "gamekid"
 THUMBNAILS_URL = "https://raw.githubusercontent.com/libretro-thumbnails"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+MAX_SYMLINK_HOPS = 3
 # ES-DE system -> libretro-thumbnails repository
 THUMBNAIL_SYSTEMS = {
     "snes": "Nintendo_-_Super_Nintendo_Entertainment_System",
@@ -95,18 +97,39 @@ def thumbnail_names(stem: str) -> list[str]:
 
 
 def download_thumbnail(system: str, thumb_type: str, names: list[str]) -> bytes | None:
+    """Returns the first of NAMES that the repository has, as PNG data, or None."""
     for name in names:
+        image = download_png(system=system, thumb_type=thumb_type, file_name=f"{name}.png")
+        if image is not None:
+            return image
+    return None
+
+
+def download_png(system: str, thumb_type: str, file_name: str) -> bytes | None:
+    """Returns the PNG data of one thumbnail, or None if the repository doesn't have it.
+
+    libretro-thumbnails stores alternative names (e.g. a "(Rev 1)" release) as git symlinks, which
+    raw.githubusercontent.com serves as the target's file name instead of the image: those are
+    followed, in the same folder.
+    """
+    for _ in range(MAX_SYMLINK_HOPS + 1):
         url = "/".join(
-            urllib.parse.quote(part)
-            for part in (THUMBNAIL_SYSTEMS[system], "master", thumb_type, f"{name}.png")
+            urllib.parse.quote(part) for part in (THUMBNAIL_SYSTEMS[system], "master", thumb_type, file_name)
         )
         try:
             with urllib.request.urlopen(f"{THUMBNAILS_URL}/{url}", timeout=DOWNLOAD_TIMEOUT_S) as reply:
-                return reply.read()
+                data = reply.read()
         except urllib.error.HTTPError as error:
-            if error.code != 404:
-                raise
-    return None
+            if error.code == 404:
+                return None
+            raise
+        if data.startswith(PNG_SIGNATURE):
+            return data
+        target = data.decode().strip()
+        if "/" in target or not target.endswith(".png"):
+            raise ValueError(f"{thumb_type}/{file_name} is neither a PNG nor a link to one: {target[:80]!r}")
+        file_name = target
+    raise ValueError(f"{thumb_type}/{file_name}: more than {MAX_SYMLINK_HOPS} links in a row")
 
 
 def fetch_rom_media(system: str, rom_path: str) -> list[str]:
