@@ -75,6 +75,7 @@ follow the assembly order (renumbered 2026-12-01; old -> new table in the spec's
 | P13 | Screen retainer frame | 1 | ASA | pocket for the 235 x 143 x ~4.5 panel (+0.5), ribbon slot in the bottom edge (slightly left of centre), notch at the bottom-right corner for the backlight wires; foam between panel and face board | 13 |
 | P14 | Driver board + OSD keypad mount | 1 | ASA | on the lower part of the carrier plate, behind the ribbon exit (~110 mm free depth there); H-shaped base (rails + 10 mm crossbar + 13 mm top bar, open at the bottom for the ribbon), keypad strip on the right (the keypad's 2 holes are on one line, so it fits either way round: plug side towards the board (as modelled; checked on the real build 2026-12-03), its lead straight into the board's socket); 6 standoffs at the measured holes of the 90.4 x 66.4 board and the 76.1 x 16.3 keypad, the 4 outer ones (keypad pair, board's right pair) also take the W1 bolts in an insert at their W1 end; driver board components face the back (solder side to W1); 122.7 x 82.1 x 14 | 13 (on W1, bench) |
 | P15 | Docking spacers | 4 | ASA | 2 mm washers in the gap between U3 and the PinSim back, one per #8-32 joint screw (rigid bolted joint, replaces the hooks) | 17 |
+| P18 | Ground-loop isolator tray | 1 | ASA | holds the stereo 600:600 audio isolator board (45 x 30, holes 36 x 23, measured 2026-12-15) between the headphone jack and the amp input; **epoxied** inside the unit, spot chosen at the retrofit; 49 x 34 x 3 base with 6 glue grooves (2 x 0.6) on the back, 4 standoffs (board 5 above the base for the ~3.5 mm leads), 4 M3 inserts + 4 M3 x 6 button head screws (ISO 7380, hex); both short ends open for the screw terminals; 49 x 34 x 8, print base down. Print `P18_hole_coupon` first: the board must drop onto its 4 pins | after the build (retrofit) |
 
 ## Bought parts
 
@@ -89,6 +90,7 @@ The controls (stick, buttons, encoder) are the PinSim's own, so none are bought 
 | USB-C PD charger (owned, 65 W recommended) or battery bank with 20 V output | 1 | outside the unit | — |
 | Amp board with panel-mount volume pot (e.g. PAM8403 2 x 3 W, 5 V) + knob | 1 | powered at 5 V from the inline 12 -> 5 V buck (see the BOM) | 12 |
 | 3.5 mm stereo panel jack with switching contacts + 3.5 mm male-to-wires lead | 1 + 1 | headphones in = speakers muted | 12 |
+| Audio ground-loop isolator, stereo 600:600 transformer board (45 x 30, 2 x 3-pin screw terminals, holes 36 x 23) | 1 | between the jack's switch lugs + sleeve and the amp input, in P18 | after the build (retrofit) |
 | USB-A panel-mount socket: snap-in flush-mount USB 3.0 extension (owned, measured 2026-12-08: frame 28 x ~18.8 x ~3, body ~19.5 x 11.5 x ~22.5, strain relief ~8, cable ~3.7) | 1 | front, in P3 (no PinSim garage: its cable plugs straight into the PC) | 12 |
 | HDMI cable ~30-50 cm, full-size both ends | 1 | PC to driver board | 15 |
 | Speakers: **Adafruit enclosed 3070-type, 4 ohm 3 W** (label HIBOX3070-K) | 2 | **owned**. 30 x 70 x 17 mm; user has 2 (plain wires); measured hole spacing **24 mm across**, so holes 3.1 dia on **24 x 64**; body 30 x 70 x 17 | 11 |
