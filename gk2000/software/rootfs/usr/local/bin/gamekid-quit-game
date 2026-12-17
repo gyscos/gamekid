@@ -9,11 +9,14 @@
 # - A Steam game is stopped through the steam-runtime-supervisor that Steam starts it under
 #   (--terminate-when-signaled): on SIGTERM it terminates the whole game process tree, then kills
 #   what is left, as Steam's own "Exit game" does. Progress since the game's last save is lost.
+# - Steam's main window is hidden (unmapped) if it is showing: Steam opens it for some pop-ups and
+#   leaves it over ES-DE once the game ends, and it has no use in the kiosk. Steam keeps running.
 # Run by gamekid-pad when Select + Start is held.
 set -u
 
 # Steam's own helpers carry the reaper's command line in theirs, so the process name is checked too.
 steam_game_pattern="SteamLaunch AppId="
+kiosk_user=gamekid
 
 pkill -TERM -x retroarch
 pkill -TERM -x scummvm
@@ -28,4 +31,10 @@ for reaper in $(pgrep -x reaper); do
         echo "no steam-runtime-supervisor above reaper $reaper, stopping the reaper instead" >&2
         kill -TERM "$reaper"
     fi
+done
+
+# Steam ignores a polite close request (xdotool windowquit), and its close button can be off-screen.
+kiosk_x() { runuser -u "$kiosk_user" -- env DISPLAY=:0 xdotool "$@"; }
+for window in $(kiosk_x search --classname '^steamwebhelper$'); do
+    [[ $(kiosk_x getwindowname "$window") == Steam ]] && kiosk_x windowunmap "$window"
 done
