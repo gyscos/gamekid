@@ -132,6 +132,19 @@ w /sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw - - - - 20000000
 
 Not needed for the USB-C units, which draw 20 V (60 W from 3 A).
 
+## Audio
+
+The speakers (through the amp) and the headphone jack share the PC's analog output: a plug in the
+jack cuts the speakers. So both get the same volume and EQ.
+
+- Volume: a new output starts at 70 % (`etc/wireplumber/wireplumber.conf.d/60-gamekid-volume.conf`);
+  the amp's knob sets the speakers' level on top of it.
+- Speaker EQ (`etc/pipewire/pipewire.conf.d/60-gamekid-speaker-eq.conf`): a PipeWire filter-chain
+  sink, the default output, which cuts the speakers' two resonances by 10 dB, at 860 Hz and 7.4 kHz.
+  Measured at the player's head with a phone (log sweeps, ground-loop isolator in): +14 dB and
+  +10 dB over the 500 Hz-4 kHz level. Below ~250 Hz the speakers give nothing; that is not boosted,
+  as the amp would only distort.
+
 ## Steam game patches
 
 Some Steam games need a fix in their own files. Each `steam-patches/<game>/build HOST WORK_DIR`
