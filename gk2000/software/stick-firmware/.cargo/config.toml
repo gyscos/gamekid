@@ -1,0 +1,14 @@
+[build]
+# The RP2350's Hazard3 RISC-V cores (no FPU).
+target = "riscv32imac-unknown-none-elf"
+
+[target.riscv32imac-unknown-none-elf]
+# --nmagic: no page alignment of sections (saves flash).
+# rp235x_riscv.x adds the RP2350 boot blocks and includes riscv-rt's link.x.
+rustflags = ["-C", "link-arg=--nmagic", "-C", "link-arg=-Trp235x_riscv.x"]
+# Load into a board in BOOTSEL mode, verify, and run it.
+runner = "picotool load -u -v -x -t elf"
+
+[alias]
+# Unit tests run on the PC: the library does not depend on the board.
+test-host = "test --target x86_64-unknown-linux-gnu"

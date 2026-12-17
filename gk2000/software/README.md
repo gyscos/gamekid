@@ -17,6 +17,7 @@ RetroArch, the Humongous games in ScummVM, and a few Steam games through a hidde
 | `hide-content-type/` | Keeps gamescope from setting the HDMI content type, which would blank the screen |
 | `scummvm-vm/` | The ScummVM VM's guest system (`build`), for `gamekid-scummvm-vm` |
 | `steam-patches/` | Fixes for Steam games' bugs, put in place at each launch by `gamekid-steam-patch` |
+| `stick-firmware/` | Rust firmware for the RP2350 that reads the analog stick sensor (TLV493D) and sends it over USB HID |
 | `splash.py` | Generates the splash image |
 | `dump_windows.sh` | Backup of the original Windows install, made before wiping it |
 
