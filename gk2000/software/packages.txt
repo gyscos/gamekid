@@ -29,8 +29,8 @@ libretro-shaders-slang extra
 libretro-snes9x extra
 limine extra
 limine-snapper-sync repo
-linux core
 linux-firmware core
+linux-gamekid repo
 mame-tools extra
 mesa extra
 mkinitcpio core

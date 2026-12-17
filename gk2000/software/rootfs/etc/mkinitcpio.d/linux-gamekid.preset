@@ -1,5 +1,5 @@
 # GameKid: the firmware boots the UKI; the Limine recovery menu boots vmlinuz + initramfs (snapshots need them)
-ALL_kver="/boot/vmlinuz-linux"
+ALL_kver="/boot/vmlinuz-linux-gamekid"
 PRESETS=('default')
 default_uki="/efi/EFI/Linux/gamekid.efi"
-default_image="/efi/initramfs-linux.img"
+default_image="/efi/initramfs-linux-gamekid.img"

@@ -10,8 +10,7 @@
 #   plymouth/gamekid               -> /usr/share/plymouth/themes/gamekid
 #   hide-content-type, splash-overlay, gamekid-lockscreen (built here) -> /usr/local/lib/gamekid
 #   splash.ppm (from the Plymouth splash)          -> /usr/local/share/gamekid
-# Nothing is deleted on HOST. The patched i915 is deployed separately
-# (i915-infoframe-fastset/deploy), as it is built per kernel release.
+# Nothing is deleted on HOST.
 #
 # Not here, and never to be committed: the Wi-Fi passphrase (/var/lib/iwd), the backup password
 # (/etc/rustic/password), the SSH host keys.

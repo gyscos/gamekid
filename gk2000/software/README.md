@@ -15,7 +15,6 @@ RetroArch, the Humongous games in ScummVM, and a few Steam games through a hidde
 | `splash-overlay/` | Shows the splash over gamescope until ES-DE has drawn (`gamekid-splash-cover`) |
 | `lockscreen/` | The lock screen and play-time warnings, drawn over the game for `gamekid-timekeeper` |
 | `hide-content-type/` | Keeps gamescope from setting the HDMI content type, which would blank the screen |
-| `i915-infoframe-fastset/` | Intel graphics driver patch: no screen blackout when the driver takes over at boot |
 | `scummvm/` | ScummVM package patched to save on quit and on request (lock), so that the Humongous games resume where they were left |
 | `splash.py` | Generates the splash image |
 | `dump_windows.sh` | Backup of the original Windows install, made before wiping it |
@@ -62,10 +61,20 @@ on the GameKid (it restarts ES-DE).
 
 ## Kernel updates
 
-The patched graphics driver is built for one kernel release, so `linux` is in `IgnorePkg` and
-kernel updates are done by hand, together with a rebuild of the driver; see
-`i915-infoframe-fastset/deploy`. A new kernel without it still works, with the boot blackout back.
-`scummvm` is held back the same way: `scummvm/deploy` builds and installs the patched package.
+The GameKid runs `linux-gamekid` (https://github.com/gyscos/linux-gamekid), Arch's kernel with an
+Intel graphics driver patch: no screen blackout when the driver takes over at boot. AURCache builds
+it from that repository (on freyja, the only worker that takes it) and publishes it in `[repo]`, so
+`gamekid-update` installs it like any other package. To follow a new Arch kernel, run `./update` in
+a checkout of that repository: it regenerates the PKGBUILD for the release in Arch's `[core]` and
+pushes it, and AURCache builds it. Until then, the GameKid stays on the previous kernel. The matching
+`linux-gamekid-headers` is built too, but not installed: install it only to build DKMS modules.
+
+The boot files on the ESP are named after it (`vmlinuz-linux-gamekid`,
+`initramfs-linux-gamekid.img`, for the Limine recovery menu; the firmware boots
+`EFI/Linux/gamekid.efi`), and so are the "Current system" entries of `/efi/limine.conf` (which is
+not in this repository).
+
+`scummvm` is held back in `IgnorePkg` too: `scummvm/deploy` builds and installs the patched package.
 
 ## Power limit (12 V units on 3 A battery banks)
 
