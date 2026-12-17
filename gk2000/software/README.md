@@ -16,6 +16,7 @@ RetroArch, the Humongous games in ScummVM, and a few Steam games through a hidde
 | `lockscreen/` | The lock screen and play-time warnings, drawn over the game for `gamekid-timekeeper` |
 | `hide-content-type/` | Keeps gamescope from setting the HDMI content type, which would blank the screen |
 | `scummvm-vm/` | The ScummVM VM's guest system (`build`), for `gamekid-scummvm-vm` |
+| `steam-patches/` | Fixes for Steam games' bugs, put in place at each launch by `gamekid-steam-patch` |
 | `splash.py` | Generates the splash image |
 | `dump_windows.sh` | Backup of the original Windows install, made before wiping it |
 
@@ -130,6 +131,22 @@ w /sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw - - - - 20000000
 ```
 
 Not needed for the USB-C units, which draw 20 V (60 W from 3 A).
+
+## Steam game patches
+
+Some Steam games need a fix in their own files. Each `steam-patches/<game>/build HOST WORK_DIR`
+patches the game installed on HOST and stores the patched copy there, in
+`~gamekid/.local/share/gamekid/steam-patches/<appid>/` (it is the game's code, so it stays out of
+git). `gamekid-steam-run` runs `gamekid-steam-patch` before each launch: it puts the patched copy
+back after a Steam update or a "verify files" restored the original. When the game itself was
+updated, the file matches neither copy: it starts unpatched, with a warning in the journal
+(`journalctl -t gamekid-steam-patch`), and the patch's `build` must run again.
+
+- `a-short-hike/`: A Short Hike (1055540) crashes during startup when its saved language is
+  French: applying the language refreshes texts that name the Confirm button before the game has
+  loaded its button bindings. The title then shows `press {{ConfirmButton}} to start` over its
+  menu. The patch makes the button name lookup return `?` instead of crashing; the title then
+  reads "appuie sur Ⓐ pour commencer". Needs the .NET SDK (8 or later) where `build` runs.
 
 ## Not in this repository
 

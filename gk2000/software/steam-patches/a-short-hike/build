@@ -1,0 +1,34 @@
+#!/bin/bash
+# Usage: build HOST WORK_DIR
+# Patches A Short Hike (Steam app 1055540) for HOST, from the game files installed there.
+# Reads the game's managed assemblies from HOST, patches Assembly-CSharp.dll (see Program.cs) in
+# WORK_DIR, and installs the patched copy as a gamekid-steam-patch patch on HOST, which puts it in
+# place at the next launch. The game file on HOST must be the original: after a game update, run
+# this again (gamekid-steam-patch logs a warning when the file matches neither copy).
+set -euo pipefail
+host=${1:?usage: build HOST WORK_DIR}
+work=$(realpath -m "${2:?usage: build HOST WORK_DIR}")
+here=$(dirname "$(realpath "$0")")
+appid=1055540
+relpath="A Short Hike/AShortHike_Data/Managed/Assembly-CSharp.dll"
+patches=/home/gamekid/.local/share/gamekid/steam-patches/$appid
+
+mkdir -p "$work"
+rm -rf "$work/managed"
+mkdir "$work/managed"
+ssh "$host" "tar -C '/home/gamekid/.local/share/Steam/steamapps/common/$(dirname "$relpath")' -cf - ." \
+    | tar -C "$work/managed" -xf -
+
+export DOTNET_CLI_HOME=$work/dotnet NUGET_PACKAGES=$work/nuget DOTNET_CLI_TELEMETRY_OPTOUT=1
+rm -rf "$work/src"
+mkdir "$work/src"
+cp "$here/HikePatch.csproj" "$here/Program.cs" "$work/src/"
+dotnet build "$work/src/HikePatch.csproj" -c Release -o "$work/bin" --nologo -v quiet
+dotnet "$work/bin/HikePatch.dll" "$work/managed/Assembly-CSharp.dll" "$work/Assembly-CSharp.dll"
+
+original_sha=$(sha256sum <"$work/managed/Assembly-CSharp.dll" | cut -d' ' -f1)
+ssh "$host" "install -D -o gamekid -g gamekid -m 644 /dev/stdin '$patches/patched/$relpath'" \
+    <"$work/Assembly-CSharp.dll"
+printf '%s %s\n' "$original_sha" "$relpath" \
+    | ssh "$host" "install -D -o gamekid -g gamekid -m 644 /dev/stdin '$patches/files'"
+echo "Installed the patch on $host; it applies at the game's next launch"

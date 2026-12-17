@@ -1,0 +1,34 @@
+#!/bin/bash
+# Usage: gamekid-steam-patch APPID
+# Puts locally patched copies of a Steam game's files in place. A Steam update or "verify files"
+# brings the originals back, so gamekid-steam-run runs this before every launch.
+#
+# The patches for APPID are in ~/.local/share/gamekid/steam-patches/APPID/, written by the build
+# scripts in the repository's steam-patches/ (the patched files are the game's code: they stay
+# out of git). Its "files" lists one "SHA256_OF_ORIGINAL PATH" line per file, PATH relative to
+# steamapps/common, and patched/PATH is the patched copy. A file that matches neither its original
+# nor its patched copy (the game was updated) is left alone, with a warning: rebuild the patch.
+set -euo pipefail
+appid=$1
+patches=${XDG_DATA_HOME:-$HOME/.local/share}/gamekid/steam-patches/$appid
+common=$HOME/.local/share/Steam/steamapps/common
+
+# ES-DE discards a game's output: log to the journal, and to stderr for runs by hand.
+log() {
+    logger --stderr --tag gamekid-steam-patch --priority "user.$1" -- "${@:2}"
+}
+
+[[ -f $patches/files ]] || exit 0
+while read -r original_sha path; do
+    target=$common/$path
+    patched=$patches/patched/$path
+    current_sha=$(sha256sum <"$target" | cut -d' ' -f1)
+    if [[ $current_sha == "$original_sha" ]]; then
+        cp "$patched" "$target.gamekid-patch"
+        mv "$target.gamekid-patch" "$target"
+        log info "Patched $path"
+    elif [[ $current_sha != "$(sha256sum <"$patched" | cut -d' ' -f1)" ]]; then
+        log warning "Not patching $path: it matches neither its original nor its patched copy" \
+            "(game updated?); rebuild the patch"
+    fi
+done <"$patches/files"

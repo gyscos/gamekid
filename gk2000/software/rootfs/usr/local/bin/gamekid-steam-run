@@ -18,6 +18,8 @@ is_running() {
     return 1
 }
 
+# Fixes that a Steam update would undo; if it fails, the game still starts, unpatched.
+gamekid-steam-patch "$appid" || echo "gamekid-steam-patch $appid failed: starting the game unpatched" >&2
 setsid steam -silent "steam://rungameid/$appid" </dev/null >/dev/null 2>&1 &
 for ((waited_s = 0; waited_s < start_timeout_s; waited_s++)); do
     is_running && break
