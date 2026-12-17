@@ -1,0 +1,82 @@
+#!/bin/bash
+# Usage: gamekid-guest-init             (PID 1 of the ScummVM guest of gamekid-scummvm-vm)
+#        gamekid-guest-init session     (the program that cage runs)
+#
+# PID 1 starts udev (SDL finds the pad and the keyboard through it) and the QEMU guest agent, then
+# runs cage, a one-window Wayland compositor that draws in software (SDL can't draw on virtio-gpu's
+# KMS directly without 3D: it fails to create its GBM surfaces). It powers the VM off when cage
+# exits.
+#
+# In cage, the session waits for the ScummVM target to run: the host writes it to TARGET_FIFO
+# through the guest agent. The VM is snapshotted while it waits, and each game start restores that
+# snapshot. So the game and save disks are mounted only once the target is known: they may have
+# changed since the snapshot (the host checks that the game disk hasn't).
+#
+# Disks (virtio, in this order): vda = this system (read-only), vdb = game data (read-only),
+# vdc = ScummVM's config and saves (scummvm.ini, scummvm/).
+set -u
+
+run_dir=/run/gamekid
+target_fifo=$run_dir/target
+ready_file=$run_dir/ready # the host snapshots the VM once it exists
+
+# Reads ScummVM, the libraries that it loads and its data into the page cache, so that the boot
+# snapshot has them and ScummVM starts without reading the disk.
+preload() {
+    local files
+    mapfile -t files < <(
+        {
+            echo /usr/bin/scummvm
+            ldd /usr/bin/scummvm | awk '$3 ~ /^\// { print $3 }'
+            ls /usr/lib/libgallium-*.so /usr/lib/libLLVM*.so* /usr/lib/libEGL_mesa.so* /usr/lib/libGLX_mesa.so*
+            find /usr/share/scummvm /usr/share/glvnd /usr/share/drirc.d -type f
+        } | sort -u
+    )
+    cat "${files[@]}" >/dev/null
+}
+
+session() {
+    preload
+    touch "$ready_file"
+    local target
+    read -r target <"$target_fifo"
+    # Drop what udev's probes cached of the disks before the snapshot.
+    blockdev --flushbufs /dev/vdb /dev/vdc
+    mount -o ro /dev/vdb /games
+    # sync: a save is on the disk at once, whatever happens to the VM afterwards.
+    mount -o noatime,sync /dev/vdc /saves
+    exec scummvm --config=/saves/scummvm.ini --fullscreen "$target"
+}
+
+if [[ ${1:-} == session ]]; then
+    session
+    exit 1
+fi
+
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+mount -t tmpfs tmpfs /run
+mount -t tmpfs tmpfs /tmp
+
+/usr/lib/systemd/systemd-udevd --daemon
+udevadm trigger --action=add
+udevadm settle --timeout=5
+
+mkdir -p "$run_dir"
+mkfifo "$target_fifo"
+qemu-ga --daemonize --method=virtio-serial --path=/dev/virtio-ports/org.qemu.guest_agent.0
+
+export HOME=/saves XDG_RUNTIME_DIR=/run SDL_AUDIODRIVER=alsa
+seatd -g root &
+export LIBSEAT_BACKEND=seatd WLR_RENDERER=pixman
+cage -- "$0" session
+echo "cage exited with $?" >/dev/console
+
+sync
+umount /saves
+echo o >/proc/sysrq-trigger
+sleep infinity

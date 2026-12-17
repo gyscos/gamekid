@@ -1,0 +1,6 @@
+[Unit]
+Description=Reboot into a staged system update unless a Steam game is running (gamekid-update)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gamekid-update reboot

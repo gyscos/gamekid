@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Runs inside gamescope: gives the user manager gamescope's display, starts Steam hidden
 # at low priority (for Steam games and their updates), then runs ES-DE, restarting it
 # whenever it exits (so game list changes don't restart gamescope and Steam).
@@ -7,6 +7,15 @@
 unset LD_PRELOAD
 systemctl --user import-environment DISPLAY WAYLAND_DISPLAY XDG_SESSION_TYPE GAMESCOPE_WAYLAND_DISPLAY
 systemctl --user start --no-block gamekid-steam.service
+# The ScummVM VM's boot snapshot, read into the page cache now, makes its first game start fast.
+ionice -c idle /usr/local/bin/gamekid-scummvm-vm warm &
+# A game that gamekid-update closed (and saved) for a night reboot starts again first.
+resume=$HOME/.local/state/gamekid/resume-game
+if [[ -s $resume ]]; then
+    mapfile -d '' -t game <"$resume"
+    rm -f "$resume"
+    /usr/local/bin/gamekid-game-run "${game[@]}"
+fi
 while true; do
     /usr/local/bin/gamekid-splash-cover "$HOME/ES-DE/logs/es_log.txt"
     es-de --no-splash

@@ -11,4 +11,6 @@ if systemctl --user --quiet is-active "$scope"; then
     echo "$scope is still running: starting $1 outside it, where it can't be locked" >&2
     exec "$@"
 fi
+# The command, NUL-separated, for gamekid-update to start the game again after a night reboot.
+printf '%s\0' "$@" >"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gamekid-game.cmd"
 exec systemd-run --user --scope --unit="$scope" --collect --quiet -- "$@"

@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for system updates (gamekid-update checks weekly; daily ticks catch up after power-offs)
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1d
+
+[Install]
+WantedBy=timers.target

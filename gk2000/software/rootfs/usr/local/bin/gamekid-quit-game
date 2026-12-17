@@ -4,6 +4,8 @@
 # - RetroArch gets SIGTERM, a normal quit: it writes the in-game save and the resume state.
 # - ScummVM gets SIGTERM, a normal quit. Progress since the game's last save (or ScummVM's
 #   autosave) is lost.
+# - The ScummVM VM (gamekid-scummvm-vm) gets SIGTERM: QEMU stops at once. Progress since the game's
+#   last save is lost; the saves themselves are on disk as soon as they are made.
 # - A Steam game is stopped through the steam-runtime-supervisor that Steam starts it under
 #   (--terminate-when-signaled): on SIGTERM it terminates the whole game process tree, then kills
 #   what is left, as Steam's own "Exit game" does. Progress since the game's last save is lost.
@@ -15,6 +17,7 @@ steam_game_pattern="SteamLaunch AppId="
 
 pkill -TERM -x retroarch
 pkill -TERM -x scummvm
+pkill -TERM -x scummvm-vm
 
 for reaper in $(pgrep -x reaper); do
     tr '\0' ' ' <"/proc/$reaper/cmdline" 2>/dev/null | grep -q "$steam_game_pattern" || continue

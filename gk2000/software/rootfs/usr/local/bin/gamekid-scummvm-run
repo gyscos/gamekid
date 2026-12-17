@@ -1,11 +1,16 @@
 #!/bin/bash
 # Usage: gamekid-scummvm-run TARGET
-# Starts the ScummVM game TARGET (a section of ~/.config/scummvm/scummvm.ini), resuming from the
-# save that the GameKid's patched ScummVM writes on quit (save_on_quit, autosave slot 0), if there
-# is one. Delete that file (SAVE_DIR/TARGET.s00) to start the game from the beginning.
+# Starts the ScummVM game TARGET (a section of ~/.config/scummvm/scummvm.ini). A Humongous game on
+# the ScummVM VM's game disk runs there (gamekid-scummvm-vm), resuming from the VM state saved
+# before the last update reboot, if there is one. Any other game resumes from ScummVM's autosave
+# (slot 0, written every autosave_period), if there is one: delete that file (SAVE_DIR/TARGET.s00)
+# to start the game from the beginning.
 set -eu
 
 target=$1
+if gamekid-scummvm-vm has "$target"; then
+    exec gamekid-scummvm-vm run "$target"
+fi
 save_dir=$HOME/saves/scummvm
 resume_slot=0
 

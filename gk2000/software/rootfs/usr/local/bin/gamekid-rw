@@ -18,6 +18,14 @@ exec 9>"$lock"
 flock 9
 export GAMEKID_RW_HELD=1
 
+# A staged update (gamekid-update) replaces this system at the next boot: changes made now would be
+# lost with it.
+if /usr/local/bin/gamekid-update is-staged; then
+    echo "gamekid-rw: an update is staged for the next boot, and changes to this system would be lost" >&2
+    echo "gamekid-rw: reboot first, or drop the update with gamekid-update discard" >&2
+    exit 1
+fi
+
 mount -o remount,bind,rw /
 "$@"
 status=$?

@@ -1,0 +1,8 @@
+[Unit]
+Description=Reboot into a staged system update at night (04:00-05:45, every 15 min until it can)
+
+[Timer]
+OnCalendar=*-*-* 04,05:00/15:00
+
+[Install]
+WantedBy=timers.target

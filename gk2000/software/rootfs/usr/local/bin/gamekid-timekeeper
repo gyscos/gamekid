@@ -9,7 +9,7 @@ Usage:
                                     "status", "dump PATH.bmp" (the lock screen's next frame)
 
 Locking keeps the running game: the service saves it where it can (RetroArch: a save state that it
-resumes from; ScummVM: the patched build's resume save, on SIGUSR1), freezes it (cgroup freezer of
+resumes from), freezes it (cgroup freezer of
 gamekid-game.scope, where gamekid-game-run starts every game, and of the scopes that Steam runs its
 games in), and draws gamekid-lockscreen over it
 with a screenshot of that moment. gamekid-pad stops forwarding the controls while it is locked and
@@ -64,11 +64,6 @@ GAME_SCOPE = "gamekid-game.scope"
 STEAM_GAME_SCOPES = "app-steam-app*.scope"
 RETROARCH_PROCESS = "retroarch"
 RETROARCH_COMMAND_ADDRESS = ("127.0.0.1", 55355)
-SCUMMVM_PROCESS = "scummvm"
-SCUMMVM_PATH = Path("/usr/bin/scummvm")
-# A string that only the GameKid's ScummVM build has: it saves on SIGUSR1 (stock ScummVM dies).
-SCUMMVM_SAVE_SIGNAL_MARKER = b"Could not save %s to '%s'"
-SCUMMVM_RESUME_SUFFIX = ".s00"
 
 TICK_S = 0.25
 MAX_TICK_S = 1.0  # longer gaps between ticks (a stalled system) aren't counted as play
@@ -259,8 +254,7 @@ def clock_text(seconds: float) -> str:
 
 class GameKind(StrEnum):
     RETROARCH = "retroarch"
-    SCUMMVM = "scummvm"
-    OTHER = "other"  # Steam games: nothing to save them with
+    OTHER = "other"  # Steam and ScummVM games: nothing to save them with
 
 
 @dataclass(frozen=True)
@@ -276,10 +270,6 @@ class GameScope:
     def __init__(self, uid: int, home: Path) -> None:
         self.app_slice = Path(f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice")
         self.retroarch_states = home / "saves/savestates"
-        self.scummvm_saves = home / "saves/scummvm"
-        self.has_scummvm_save_signal = SCUMMVM_SAVE_SIGNAL_MARKER in SCUMMVM_PATH.read_bytes()
-        if not self.has_scummvm_save_signal:
-            logger.warning("%s doesn't save on SIGUSR1: ScummVM games won't be saved when locking", SCUMMVM_PATH)
 
     def cgroups(self) -> Iterator[Path]:
         yield self.app_slice / GAME_SCOPE
@@ -295,8 +285,6 @@ class GameScope:
         names = {process_name(pid) for pid in pids}
         if RETROARCH_PROCESS in names:
             return Game(GameKind.RETROARCH, pids)
-        if SCUMMVM_PROCESS in names:
-            return Game(GameKind.SCUMMVM, pids)
         return Game(GameKind.OTHER, pids)
 
     def set_frozen(self, is_frozen: bool) -> None:
@@ -314,16 +302,11 @@ class GameScope:
                 state = await wait_for_new_file(self.retroarch_states, "*.state", started)
                 if state is not None:
                     promote_retroarch_state(state)
-            case GameKind.SCUMMVM if self.has_scummvm_save_signal:
-                for pid in game.pids:
-                    if process_name(pid) == SCUMMVM_PROCESS:
-                        os.kill(pid, signal.SIGUSR1)
-                await wait_for_new_file(self.scummvm_saves, f"*{SCUMMVM_RESUME_SUFFIX}", started)
             case _:
                 logger.info("%s game: nothing to save it with", game.kind)
 
     async def close(self) -> None:
-        """Quits the game (its normal quit: RetroArch and ScummVM save) and waits until it is gone."""
+        """Quits the game (its normal quit: RetroArch saves) and waits until it is gone."""
         subprocess.run([QUIT_COMMAND], check=False)
         self.set_frozen(False)  # the quit signals are handled once the game runs again
         deadline = time.monotonic() + CLOSE_TIMEOUT_S

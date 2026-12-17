@@ -80,7 +80,7 @@ apply() {  # changed paths, one per line
     grep -q '^etc/systemd/user/' <<<"$changed" && remote+=("systemctl --user -M $user@ daemon-reload")
     grep -q '^etc/udev/' <<<"$changed" &&
         remote+=("udevadm control --reload && udevadm trigger --subsystem-match=input --action=change")
-    remote+=("systemctl enable --quiet gamekid-pad.service backup.timer greetd.service systemd-journal-upload.service")
+    remote+=("systemctl enable --quiet gamekid-pad.service backup.timer gamekid-update.timer gamekid-update-reboot.timer greetd.service systemd-journal-upload.service")
     grep -q '^etc/systemd/journald.conf.d/' <<<"$changed" && remote+=("systemctl restart systemd-journald")
     grep -q '^etc/systemd/journal-upload.conf.d/' <<<"$changed" && remote+=("systemctl restart systemd-journal-upload")
     grep -qE '^usr/local/bin/gamekid-pad$|^etc/systemd/system/gamekid-pad' <<<"$changed" &&

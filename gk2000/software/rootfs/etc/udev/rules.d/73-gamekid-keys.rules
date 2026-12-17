@@ -1,0 +1,4 @@
+# gamekid-pad's virtual keyboard (it types ScummVM's save / load keys): the seat user may read it, so
+# that gamekid-scummvm-vm (QEMU, as that user) can pass it through to the ScummVM guest. Keyboards
+# aren't given to the seat user by default. Runs before 73-seat-late.rules, which applies uaccess.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="GameKid PinSim keys", TAG+="uaccess"

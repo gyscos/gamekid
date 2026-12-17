@@ -1,0 +1,691 @@
+#!/usr/bin/env python3
+"""Runs the Humongous (HE) ScummVM games in a small VM, whose whole state can be written to disk
+before an update reboot and restored after it (stock ScummVM can't save these games on quit).
+
+Usage (as the gamekid user):
+    gamekid-scummvm-vm prepare        build the game disk from the HE targets in scummvm.ini, and
+                                      the save disk (once: seeded with their saves and settings)
+    gamekid-scummvm-vm has TARGET     exit 0 if TARGET runs in the VM (gamekid-scummvm-run asks)
+    gamekid-scummvm-vm run TARGET     start TARGET, restoring its saved VM state if there is one
+    gamekid-scummvm-vm save           write the running VM's state to disk and stop it (for
+                                      gamekid-update's night reboot; the game restarts from it)
+    gamekid-scummvm-vm warm           read the boot snapshot into the page cache (after boot:
+                                      otherwise the first start waits for the disk)
+
+The guest (scummvm-vm/build in the repo: system.img, vmlinuz, initramfs.img) boots into a session
+that waits for the target to run, then runs it in ScummVM; it powers off when ScummVM exits. A
+snapshot of the VM taken while it waits (the boot snapshot, taken on the first start after the
+guest or the game disk changes) is restored on each start, which skips the guest's boot. The host
+then sets the guest's clock (it would be at the snapshot's time) and sends it the target, through
+the QEMU guest agent.
+
+Disks: the guest system and the game data (read-only), and the save disk, ~/saves/scummvm-vm.img
+(ScummVM's config and saves, mounted with sync in the guest, so a save is on disk as soon as it is
+made). The pad and the PinSim keys of gamekid-pad are passed through to the guest, which has them
+to itself while it runs. QEMU can't save a VM that has them, so they are plugged in once the VM
+runs and unplugged before its state is written. QEMU's process is named scummvm-vm.
+
+A game's saved state only restores into the exact disks it was taken with: it is dropped (and the
+game starts afresh, with its in-game saves) if any of them changed, or if another game is started
+first. States are restored into the versioned machine type that they were taken with
+(pc-q35-11.1, say), which newer QEMU versions keep supporting, so that a QEMU update doesn't lose
+them.
+"""
+
+from __future__ import annotations
+
+import base64
+import configparser
+import contextlib
+import hashlib
+import json
+import os
+import pwd
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+VM_DIR = Path("/games/vm/scummvm")
+SYSTEM_IMAGE = VM_DIR / "system.img"
+KERNEL = VM_DIR / "vmlinuz"
+INITRAMFS = VM_DIR / "initramfs.img"
+GAMES_IMAGE = VM_DIR / "games.img"
+GAMES_INDEX = VM_DIR / "games.json"  # target -> its directory on the game disk
+STATE_DIR = VM_DIR / "state"  # a game's state, saved before an update reboot
+STATE_FILE = STATE_DIR / "vm.state"
+STATE_INFO = STATE_DIR / "vm.json"
+BOOT_DIR = VM_DIR / "boot"  # the boot snapshot
+BOOT_FILE = BOOT_DIR / "vm.state"
+BOOT_INFO = BOOT_DIR / "vm.json"
+HOME = Path(pwd.getpwuid(os.getuid()).pw_dir)  # not $HOME, which sudo may keep
+HOST_CONFIG = HOME / ".config/scummvm/scummvm.ini"
+HOST_SAVES = HOME / "saves/scummvm"
+SAVES_IMAGE = HOME / "saves/scummvm-vm.img"
+SAVES_IMAGE_SIZE = "256M"
+RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+QMP_SOCKET = RUNTIME_DIR / "gamekid-scummvm-vm.qmp"
+QGA_SOCKET = RUNTIME_DIR / "gamekid-scummvm-vm.qga"  # the guest agent
+CONSOLE_LOG = RUNTIME_DIR / "gamekid-scummvm-vm.log"  # the guest's console: boot and ScummVM output
+PROCESS_NAME = "scummvm-vm"
+# gamekid-pad's devices, passed through to the guest: QMP device id -> input device name.
+INPUTS = {"pad": "Microsoft X-Box 360 pad", "keys": "GameKid PinSim keys"}
+GUEST_MEMORY_MB = 1024
+GUEST_CPUS = 2
+SCREEN = (1024, 600)
+MACHINE_ALIAS = "q35"  # resolved to its versioned machine type when a game starts fresh
+HE_ENGINE_PREFIX = "HE"  # the "extra" key of HE targets in scummvm.ini, e.g. "HE 73"
+# Host settings that make no sense in the guest (stock ScummVM, its own paths).
+DROPPED_SETTINGS = {
+    "savepath", "autosave_period", "versioninfo", "lastselectedgame",
+    "last_fullscreen_mode_width", "last_fullscreen_mode_height",
+}
+# The guest session (gamekid-guest-init): it creates READY_FILE, then reads the target from TARGET_FIFO.
+GUEST_READY_FILE = "/run/gamekid/ready"
+GUEST_TARGET_FIFO = "/run/gamekid/target"
+SAVE_TIMEOUT_S = 120
+QMP_TIMEOUT_S = 10
+UNPLUG_TIMEOUT_S = 15
+BOOT_TIMEOUT_S = 60
+WARM_CHUNK_BYTES = 2**24
+QGA_ATTEMPT_TIMEOUT_S = 1
+
+
+def read_config(path: Path) -> configparser.ConfigParser:
+    config = configparser.ConfigParser(interpolation=None)
+    config.optionxform = str  # keymapper keys are case-sensitive
+    config.read(path)
+    return config
+
+
+def he_targets(config: configparser.ConfigParser) -> list[str]:
+    return [
+        target for target in config.sections()
+        if config[target].get("extra", "").startswith(HE_ENGINE_PREFIX)
+    ]
+
+
+def game_dir_name(host_path: str) -> str:
+    return Path(host_path).name
+
+
+def guest_config(config: configparser.ConfigParser, targets: list[str]) -> configparser.ConfigParser:
+    guest = configparser.ConfigParser(interpolation=None)
+    guest.optionxform = str
+    guest["scummvm"] = {
+        key: value for key, value in config["scummvm"].items() if key not in DROPPED_SETTINGS
+    } | {"savepath": "/saves/scummvm", "fullscreen": "true"}
+    for target in targets:
+        section = dict(config[target])
+        section["path"] = f"/games/{game_dir_name(section['path'])}"
+        guest[target] = section
+    return guest
+
+
+def make_ext4(image: Path, source: Path, size: str, label: str) -> None:
+    tmp = image.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    subprocess.run(["mkfs.ext4", "-q", "-L", label, "-d", str(source), str(tmp), size], check=True)
+    tmp.replace(image)
+
+
+def prepare() -> None:
+    config = read_config(HOST_CONFIG)
+    targets = he_targets(config)
+    if not targets:
+        sys.exit(f"no HE targets in {HOST_CONFIG}")
+    with tempfile.TemporaryDirectory(dir=VM_DIR) as staging:
+        games = Path(staging)
+        index = {}
+        for target in targets:
+            source = Path(config[target]["path"])
+            name = game_dir_name(str(source))
+            if not (games / name).exists():
+                shutil.copytree(source, games / name)  # same btrfs disk: reflinked, no extra space
+            index[target] = name
+        size_mb = sum(f.stat().st_size for f in games.rglob("*") if f.is_file()) // 2**20 * 12 // 10 + 32
+        drop_state("the game disk is rebuilt")
+        drop_boot("the game disk is rebuilt")
+        make_ext4(GAMES_IMAGE, games, f"{size_mb}M", "gk-games")
+        GAMES_INDEX.write_text(json.dumps(index, indent=2) + "\n")
+    print(f"game disk: {', '.join(targets)}")
+
+    if SAVES_IMAGE.exists():
+        print(f"{SAVES_IMAGE} exists: kept (delete it to seed it again from {HOST_SAVES})")
+        return
+    with tempfile.TemporaryDirectory() as staging:
+        seed = Path(staging)
+        with open(seed / "scummvm.ini", "w") as out:
+            guest_config(config, targets).write(out, space_around_delimiters=False)
+        (seed / "scummvm").mkdir()
+        for target in targets:
+            for save in HOST_SAVES.glob(f"{target}*"):
+                shutil.copy2(save, seed / "scummvm" / save.name)
+        make_ext4(SAVES_IMAGE, seed, SAVES_IMAGE_SIZE, "gk-saves")
+    print(f"save disk: {SAVES_IMAGE}")
+
+
+def has(target: str) -> bool:
+    return GAMES_INDEX.exists() and target in json.loads(GAMES_INDEX.read_text())
+
+
+FileStamps = dict[str, list[int]]  # path -> [size, modification time in ns]
+
+
+def file_stamps(files: list[Path]) -> FileStamps:
+    return {str(f): [f.stat().st_size, f.stat().st_mtime_ns] for f in files}
+
+
+@dataclass(frozen=True)
+class DiskStamp:
+    """What a saved state depends on: the disks and boot files (FILES, by size and modification
+    time), and the size of the save disk (which the guest reads when it boots)."""
+
+    files: FileStamps
+    saves_size: int
+
+    @staticmethod
+    def for_game() -> DiskStamp:
+        """For a game's state, which has the save disk mounted."""
+        files = [SYSTEM_IMAGE, KERNEL, INITRAMFS, GAMES_IMAGE, SAVES_IMAGE]
+        return DiskStamp(file_stamps(files), SAVES_IMAGE.stat().st_size)
+
+    @staticmethod
+    def for_boot() -> DiskStamp:
+        """For the boot snapshot, which mounts the save disk only after it is restored."""
+        files = [SYSTEM_IMAGE, KERNEL, INITRAMFS, GAMES_IMAGE]
+        return DiskStamp(file_stamps(files), SAVES_IMAGE.stat().st_size)
+
+
+@dataclass(frozen=True)
+class Vm:
+    """What a VM runs: TARGET on MACHINE (a versioned QEMU machine type)."""
+
+    target: str
+    machine: str
+
+
+def qemu_digest(machine: str) -> str:
+    """Identifies QEMU's settings for a VM on MACHINE (except the target, which a restored VM
+    doesn't depend on): a state only restores with the settings that it was taken with."""
+    command = qemu_command(Vm("", machine), state=None)
+    return hashlib.sha256("\0".join(command).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class StateInfo:
+    """A game's saved state: the VM it was taken of, and the disks it was taken with."""
+
+    vm: Vm
+    disks: DiskStamp
+    qemu: str  # qemu_digest
+
+    @staticmethod
+    def load() -> StateInfo:
+        info = json.loads(STATE_INFO.read_text())
+        return StateInfo(Vm(**info["vm"]), DiskStamp(**info["disks"]), info["qemu"])
+
+
+@dataclass(frozen=True)
+class BootInfo:
+    """The boot snapshot: the machine type, the disks and the QEMU settings that it was taken with."""
+
+    machine: str
+    disks: DiskStamp
+    qemu: str  # qemu_digest
+
+    @staticmethod
+    def load() -> BootInfo:
+        info = json.loads(BOOT_INFO.read_text())
+        return BootInfo(info["machine"], DiskStamp(**info["disks"]), info["qemu"])
+
+
+def drop_state(reason: str) -> None:
+    if STATE_FILE.exists():
+        print(f"dropping the saved VM state: {reason}", file=sys.stderr)
+    STATE_FILE.unlink(missing_ok=True)
+    STATE_INFO.unlink(missing_ok=True)
+
+
+def drop_boot(reason: str) -> None:
+    if BOOT_FILE.exists():
+        print(f"dropping the boot snapshot: {reason}", file=sys.stderr)
+    BOOT_FILE.unlink(missing_ok=True)
+    BOOT_INFO.unlink(missing_ok=True)
+
+
+def restorable_state(target: str) -> Vm | None:
+    """The saved state's VM, if it is TARGET's and was taken with the current disks; drops it
+    otherwise."""
+    if not STATE_FILE.exists() and not STATE_INFO.exists():
+        return None
+    if not STATE_FILE.exists() or not STATE_INFO.exists():
+        drop_state("incomplete")
+        return None
+    try:
+        info = StateInfo.load()
+    except (ValueError, KeyError, TypeError) as error:
+        drop_state(f"unreadable {STATE_INFO}: {error}")
+        return None
+    if info.vm.target != target:
+        drop_state(f"it is {info.vm.target}'s, and {target} starts")
+        return None
+    if info.disks != DiskStamp.for_game():
+        drop_state("a disk changed since it was taken")
+        return None
+    if info.qemu != qemu_digest(info.vm.machine):
+        drop_state("QEMU's settings changed since it was taken")
+        return None
+    return info.vm
+
+
+def restorable_boot() -> str | None:
+    """The boot snapshot's machine type, if it was taken with the current disks; drops it
+    otherwise."""
+    if not BOOT_FILE.exists() and not BOOT_INFO.exists():
+        return None
+    if not BOOT_FILE.exists() or not BOOT_INFO.exists():
+        drop_boot("incomplete")
+        return None
+    try:
+        info = BootInfo.load()
+    except (ValueError, KeyError, TypeError) as error:
+        drop_boot(f"unreadable {BOOT_INFO}: {error}")
+        return None
+    if info.disks != DiskStamp.for_boot():
+        drop_boot("a disk changed since it was taken")
+        return None
+    if info.qemu != qemu_digest(info.machine):
+        drop_boot("QEMU's settings changed since it was taken")
+        return None
+    return info.machine
+
+
+def current_machine() -> str:
+    """The versioned machine type that MACHINE_ALIAS stands for in this QEMU."""
+    machines = subprocess.run(
+        ["qemu-system-x86_64", "-machine", "help"], check=True, capture_output=True, text=True,
+    ).stdout
+    match = re.search(rf"^{MACHINE_ALIAS} .*\(alias of ([^)]+)\)$", machines, re.MULTILINE)
+    if not match:
+        sys.exit(f"QEMU has no {MACHINE_ALIAS} machine alias")
+    return match[1]
+
+
+def input_device(name: str) -> Path:
+    for device in Path("/sys/class/input").glob("event*"):
+        if (device / "device/name").read_text().strip() == name:
+            return Path("/dev/input") / device.name
+    sys.exit(f"no input device named {name!r} (is gamekid-pad running?)")
+
+
+def qemu_command(vm: Vm, state: Path | None) -> list[str]:
+    """QEMU running VM, paused: from STATE (a state file) if given, otherwise before its boot."""
+    drive = "if=virtio,format=raw"
+    command = [
+        "qemu-system-x86_64", "-nodefaults", "-no-user-config",
+        "-name", f"{vm.target},process={PROCESS_NAME}",
+        "-machine", f"{vm.machine},accel=kvm", "-cpu", "host", "-smp", str(GUEST_CPUS), "-m", str(GUEST_MEMORY_MB),
+        "-kernel", str(KERNEL), "-initrd", str(INITRAMFS),
+        "-append", "root=/dev/vda ro init=/usr/local/bin/gamekid-guest-init console=ttyS0 quiet",
+        "-drive", f"file={SYSTEM_IMAGE},{drive},readonly=on",
+        "-drive", f"file={GAMES_IMAGE},{drive},readonly=on",
+        "-drive", f"file={SAVES_IMAGE},{drive}",
+        "-device", f"virtio-vga,xres={SCREEN[0]},yres={SCREEN[1]}",
+        "-display", "sdl,show-cursor=off", "-full-screen",
+        "-audiodev", "pipewire,id=sound", "-device", "ich9-intel-hda", "-device", "hda-output,audiodev=sound",
+        *(arg for i, device in enumerate(INPUTS) for arg in (
+            "-device", f"pcie-root-port,id={device}-port,chassis={i + 1}",
+        )),
+        "-device", "virtio-serial-pci,id=serial",
+        "-chardev", f"socket,id=qga,path={QGA_SOCKET},server=on,wait=off",
+        "-device", "virtserialport,bus=serial.0,chardev=qga,name=org.qemu.guest_agent.0",
+        "-nic", "none", "-serial", f"file:{CONSOLE_LOG}",
+        "-qmp", f"unix:{QMP_SOCKET},server=on,wait=off",
+        "-S",
+    ]
+    if state:
+        command += ["-incoming", f"file:{state}"]
+    return command
+
+
+def connect(path: Path, timeout_s: float) -> socket.socket:
+    deadline = time.monotonic() + timeout_s
+    while True:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.connect(str(path))
+        except (FileNotFoundError, ConnectionRefusedError):
+            sock.close()
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.1)
+        else:
+            return sock
+
+
+class Qmp:
+    """A QEMU monitor connection (JSON lines over a Unix socket)."""
+
+    def __init__(self, path: Path) -> None:
+        self.sock = connect(path, QMP_TIMEOUT_S)
+        self.sock.settimeout(QMP_TIMEOUT_S)
+        self.reader = self.sock.makefile("r")
+        self.events: list[dict] = []  # received while waiting for replies, for wait_event
+        self.reader.readline()  # greeting
+        self.execute("qmp_capabilities")
+
+    def execute(self, command: str, **arguments) -> dict:
+        self.sock.sendall(json.dumps({"execute": command, "arguments": arguments}).encode() + b"\n")
+        while True:
+            reply = json.loads(self.reader.readline())
+            if "event" in reply:
+                self.events.append(reply)
+                continue
+            if "error" in reply:
+                raise RuntimeError(f"QMP {command}: {reply['error']['desc']}")
+            return reply["return"]
+
+    def wait_event(self, event: str, device: str, timeout_s: float) -> None:
+        """Waits for EVENT about DEVICE (its id), including one received already. After a timeout,
+        the connection is unusable."""
+        deadline = time.monotonic() + timeout_s
+        while not any(e["event"] == event and e.get("data", {}).get("device") == device for e in self.events):
+            self.sock.settimeout(max(deadline - time.monotonic(), 0.01))
+            try:
+                self.events.append(json.loads(self.reader.readline()))
+            except TimeoutError as error:
+                raise RuntimeError(f"no {event} for {device} in {timeout_s} s") from error
+        self.sock.settimeout(QMP_TIMEOUT_S)
+
+    def wait_loaded(self, qemu: subprocess.Popen) -> None:
+        """Waits for the incoming state to load."""
+        deadline = time.monotonic() + SAVE_TIMEOUT_S
+        while self.execute("query-status")["status"] == "inmigrate":
+            if qemu.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError("the state didn't load")
+            time.sleep(0.05)
+
+    def write_state(self, path: Path) -> None:
+        """Writes the (stopped) VM's state to PATH, atomically."""
+        partial = path.with_suffix(".part")
+        partial.unlink(missing_ok=True)
+        self.execute("migrate", uri=f"file:{partial}")
+        deadline = time.monotonic() + SAVE_TIMEOUT_S
+        while (status := self.execute("query-migrate").get("status")) != "completed":
+            if status in ("failed", "cancelled") or time.monotonic() > deadline:
+                raise RuntimeError(f"saving the VM state: {status}")
+            time.sleep(0.05)
+        with open(partial, "rb") as state:
+            os.fsync(state.fileno())
+        partial.replace(path)
+
+    def close(self) -> None:
+        self.reader.close()
+        self.sock.close()
+
+
+class Qga:
+    """A connection to the guest agent (JSON lines over a Unix socket), once it answers."""
+
+    def __init__(self, path: Path, timeout_s: float) -> None:
+        deadline = time.monotonic() + timeout_s
+        while True:
+            self.sock = connect(path, QMP_TIMEOUT_S)
+            self.sock.settimeout(QGA_ATTEMPT_TIMEOUT_S)
+            self.reader = self.sock.makefile("rb")
+            try:
+                self.sync()
+                break
+            except (TimeoutError, ValueError):  # the agent isn't up yet
+                self.close()
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f"the guest agent didn't answer in {timeout_s} s") from None
+        self.sock.settimeout(QMP_TIMEOUT_S)
+
+    def sync(self) -> None:
+        """Skips whatever an earlier connection left unread."""
+        sync_id = time.monotonic_ns() % 2**31
+        self.send("guest-sync-delimited", id=sync_id)
+        while True:
+            line = self.reader.readline().lstrip(b"\xff")
+            if line.strip() and json.loads(line).get("return") == sync_id:
+                return
+
+    def send(self, command: str, **arguments) -> None:
+        self.sock.sendall(json.dumps({"execute": command, "arguments": arguments}).encode() + b"\n")
+
+    def execute(self, command: str, **arguments) -> dict | int:
+        self.send(command, **arguments)
+        reply = json.loads(self.reader.readline())
+        if "error" in reply:
+            raise RuntimeError(f"guest agent {command}: {reply['error']['desc']}")
+        return reply["return"]
+
+    def is_file(self, path: str) -> bool:
+        try:
+            handle = self.execute("guest-file-open", path=path, mode="r")
+        except RuntimeError:
+            return False
+        self.execute("guest-file-close", handle=handle)
+        return True
+
+    def write_file(self, path: str, content: bytes) -> None:
+        handle = self.execute("guest-file-open", path=path, mode="w")
+        try:
+            self.execute("guest-file-write", handle=handle, **{"buf-b64": base64.b64encode(content).decode()})
+        finally:
+            self.execute("guest-file-close", handle=handle)
+
+    def set_clock(self) -> None:
+        """Sets the guest's clock to the host's, without waiting for it. (guest-set-time also writes
+        the hardware clock, which takes up to a second.)"""
+        now_s = time.time_ns() / 1e9
+        self.execute("guest-exec", path="/usr/bin/date", arg=["--set", f"@{now_s:.6f}"])
+
+    def close(self) -> None:
+        self.reader.close()
+        self.sock.close()
+
+
+def plug_inputs(qmp: Qmp) -> None:
+    for device in INPUTS:
+        plug_input(qmp, device)
+
+
+def plug_input(qmp: Qmp, device: str) -> None:
+    qmp.execute(
+        "device_add", driver="virtio-input-host-pci", id=device, bus=f"{device}-port",
+        evdev=str(input_device(INPUTS[device])),
+    )
+
+
+def unplug_inputs(qmp: Qmp) -> None:
+    """Unplugs the inputs, which the guest acknowledges (so it must be running)."""
+    for device in INPUTS:
+        qmp.execute("device_del", id=device)
+    for device in INPUTS:
+        qmp.wait_event("DEVICE_DELETED", device, UNPLUG_TIMEOUT_S)
+
+
+class StartFailed(Exception):
+    """A VM that didn't start; QEMU is stopped."""
+
+
+def run(target: str) -> int:
+    if not has(target):
+        sys.exit(f"{target} isn't on the VM's game disk (gamekid-scummvm-vm prepare)")
+    if saved_vm := restorable_state(target):
+        try:
+            qemu = start(saved_vm, STATE_FILE, resume_game)
+        except StartFailed as error:
+            print(f"restoring the saved VM state failed ({error}): starting {target} afresh", file=sys.stderr)
+            drop_state("it didn't restore")
+        else:
+            drop_state("restored")
+            return qemu.wait()
+    if machine := restorable_boot():
+        try:
+            return start(Vm(target, machine), BOOT_FILE, launch_restored).wait()
+        except StartFailed as error:
+            print(f"restoring the boot snapshot failed ({error}): booting", file=sys.stderr)
+            drop_boot("it didn't restore")
+    return start(Vm(target, current_machine()), None, launch_booted).wait()
+
+
+def start(vm: Vm, state: Path | None, launch: Callable[[Qmp, Vm], None]) -> subprocess.Popen:
+    """Starts QEMU for VM, from STATE if given, and has LAUNCH start the game."""
+    QMP_SOCKET.unlink(missing_ok=True)
+    QGA_SOCKET.unlink(missing_ok=True)
+    qemu = subprocess.Popen(qemu_command(vm, state))
+    try:
+        qmp = Qmp(QMP_SOCKET)
+        try:
+            if state:
+                qmp.wait_loaded(qemu)
+            launch(qmp, vm)
+        finally:
+            qmp.close()
+    except (RuntimeError, OSError, ValueError) as error:
+        qemu.kill()
+        qemu.wait()
+        raise StartFailed(str(error)) from error
+    return qemu
+
+
+def resume_game(qmp: Qmp, vm: Vm) -> None:
+    """Resumes a game's saved state."""
+    plug_inputs(qmp)
+    qmp.execute("cont")
+    qga = Qga(QGA_SOCKET, QMP_TIMEOUT_S)
+    qga.set_clock()
+    qga.close()
+
+
+def launch_restored(qmp: Qmp, vm: Vm) -> None:
+    """Launches the target in the restored boot snapshot."""
+    plug_inputs(qmp)
+    qmp.execute("cont")
+    send_target(Qga(QGA_SOCKET, QMP_TIMEOUT_S), vm)
+
+
+def launch_booted(qmp: Qmp, vm: Vm) -> None:
+    """Boots the guest, takes the boot snapshot while its session waits, and launches the target."""
+    qmp.execute("cont")
+    qga = Qga(QGA_SOCKET, BOOT_TIMEOUT_S)
+    deadline = time.monotonic() + BOOT_TIMEOUT_S
+    while not qga.is_file(GUEST_READY_FILE):
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"the guest session didn't start in {BOOT_TIMEOUT_S} s")
+        time.sleep(0.05)
+    qmp.execute("stop")
+    try:
+        write_boot(qmp, vm)
+    except (RuntimeError, OSError) as error:  # it only makes the next starts slower
+        print(f"taking the boot snapshot failed: {error}", file=sys.stderr)
+    plug_inputs(qmp)
+    qmp.execute("cont")
+    send_target(qga, vm)
+
+
+def write_boot(qmp: Qmp, vm: Vm) -> None:
+    BOOT_DIR.mkdir(parents=True, exist_ok=True)
+    drop_boot("a new one is taken")
+    qmp.write_state(BOOT_FILE)
+    write_info(BOOT_INFO, BootInfo(vm.machine, DiskStamp.for_boot(), qemu_digest(vm.machine)))
+    print(f"took the boot snapshot ({BOOT_FILE.stat().st_size // 2**20} MiB)", file=sys.stderr)
+
+
+def send_target(qga: Qga, vm: Vm) -> None:
+    qga.set_clock()
+    qga.write_file(GUEST_TARGET_FIFO, vm.target.encode() + b"\n")
+    qga.close()
+
+
+def write_info(path: Path, info: StateInfo | BootInfo) -> None:
+    partial = path.with_suffix(".part")
+    partial.write_text(json.dumps(asdict(info)) + "\n")
+    partial.replace(path)
+
+
+def warm() -> None:
+    """Reads the boot snapshot (if there is one) into the page cache."""
+    with contextlib.suppress(FileNotFoundError), open(BOOT_FILE, "rb") as snapshot:
+        while snapshot.read(WARM_CHUNK_BYTES):
+            pass
+
+
+def save() -> None:
+    """Writes the running VM's state, for run to restore; then QEMU quits. If that fails, the VM
+    goes on running."""
+    vm = running_vm()
+    qmp = Qmp(QMP_SOCKET)
+    try:
+        unplug_inputs(qmp)
+        qmp.execute("stop")
+        write_game_state(qmp, vm)
+    except (RuntimeError, OSError):
+        qmp.close()
+        resume_after_failed_save()
+        raise
+    with contextlib.suppress(OSError):  # QEMU exits before it answers
+        qmp.execute("quit")
+    qmp.close()
+
+
+def resume_after_failed_save() -> None:
+    qmp = Qmp(QMP_SOCKET)
+    try:
+        for device in INPUTS:
+            with contextlib.suppress(RuntimeError):  # still plugged in: its unplug timed out
+                plug_input(qmp, device)
+        qmp.execute("cont")
+    finally:
+        qmp.close()
+
+
+def write_game_state(qmp: Qmp, vm: Vm) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    drop_state("a new one is written")
+    qmp.write_state(STATE_FILE)
+    write_info(STATE_INFO, StateInfo(vm, DiskStamp.for_game(), qemu_digest(vm.machine)))
+    print(f"saved {vm.target}'s VM state ({STATE_FILE.stat().st_size // 2**20} MiB)")
+
+
+def running_vm() -> Vm:
+    for comm in Path("/proc").glob("[0-9]*/comm"):
+        with contextlib.suppress(OSError):
+            if comm.read_text().strip() == PROCESS_NAME:
+                args = (comm.parent / "cmdline").read_bytes().decode().split("\0")
+                target = args[args.index("-name") + 1].split(",")[0]
+                machine = args[args.index("-machine") + 1].split(",")[0]
+                return Vm(target, machine)
+    sys.exit("no ScummVM VM is running")
+
+
+def main() -> int:
+    match sys.argv[1:]:
+        case ["prepare"]:
+            prepare()
+        case ["has", target]:
+            return 0 if has(target) else 1
+        case ["run", target]:
+            return run(target)
+        case ["save"]:
+            save()
+        case ["warm"]:
+            warm()
+        case _:
+            print(__doc__, file=sys.stderr)
+            return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

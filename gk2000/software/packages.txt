@@ -44,6 +44,12 @@ plymouth extra
 python-evdev extra
 python-paho-mqtt extra
 python-pillow extra
+qemu-audio-pipewire extra
+qemu-hw-display-virtio-gpu extra
+qemu-hw-display-virtio-vga extra
+qemu-system-x86 extra
+qemu-ui-opengl extra
+qemu-ui-sdl extra
 retroarch extra
 retroarch-assets-ozone extra
 rsync extra

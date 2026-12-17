@@ -1,0 +1,13 @@
+[Unit]
+Description=Stage a system update for the next boot (gamekid-update)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gamekid-update stage
+# Runs during play: only on otherwise idle CPU and disk.
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+TimeoutStartSec=2h

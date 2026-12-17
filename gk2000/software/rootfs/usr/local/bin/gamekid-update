@@ -1,0 +1,343 @@
+#!/bin/bash
+# Usage: gamekid-update stage [--dry-run]   update a copy of the system, and make it the next boot's
+#                                           (weekly: skipped within 7 days of the last check)
+#        gamekid-update reboot [--dry-run]  reboot into an update staged since this boot, unless
+#                                           a Steam game is running
+#        gamekid-update status              say whether an update is staged, and the last run's result
+#        gamekid-update discard             drop a staged update (before rebooting into it)
+#        gamekid-update rollback            go back to the system before the last update (next boot)
+#        gamekid-update is-staged           exit 0 if an update is staged (for gamekid-rw)
+#
+# The power can be cut at any time, so the running system is never updated in place. `stage`
+# snapshots the system subvolume (@) as @next, runs pacman -Syu in it (chrooted, with the live
+# /var, so the package cache and logs are shared), then swaps @next and @ in one atomic rename:
+# the next boot starts the new system, a cut at any point leaves either the old or the new one. The
+# old system is kept as @previous until the next update (`rollback`), and a snapper snapshot taken
+# before each update stays in the Limine recovery menu.
+#
+# The ESP is shared by both systems. Hooks that write to it (the boot image) write into a staging
+# directory instead; its files are copied onto the ESP (new file, then rename) just before the swap.
+# Snapshot hooks (snap-pac, limine-snapper-sync) are disabled inside @next.
+#
+# While an update is staged, gamekid-rw refuses to change the running system (the change would be
+# lost at the next boot). `reboot` (gamekid-update-reboot.timer, 04:00-05:45) applies it: it waits
+# for a night without a Steam game running, quits an emulator game (which saves it) and has
+# gamekid-frontend start that game again after the reboot.
+set -Eeuo pipefail
+shopt -s nullglob
+
+work=/run/gamekid-update
+top=$work/top-$$ # the top-level subvolume, mounted per invocation
+next_root=$work/root
+esp_staging=$work/esp
+state_dir=/var/lib/gamekid-update
+status_file=$state_dir/status
+last_check_file=$state_dir/last-check # touched when a check ends (up to date, or staged)
+check_interval_min=$((7 * 24 * 60))
+hook_overrides=/usr/local/lib/gamekid/update-hooks # the same path on the host and in @next
+uki=EFI/Linux/gamekid.efi
+fallback_uki=EFI/BOOT/BOOTX64.EFI
+rw_lock=/run/gamekid-rw.lock
+
+user=gamekid
+game_scope=gamekid-game.scope
+game_command_file=gamekid-game.cmd # in the user's runtime dir, written by gamekid-game-run
+resume_file=.local/state/gamekid/resume-game # in the user's home, read by gamekid-frontend
+quit_timeout_s=20
+
+log() { echo "gamekid-update: $*" >&2; }
+die() { log "$*"; exit 1; }
+
+set_status() {
+    mkdir -p "$state_dir"
+    printf '%s %s\n' "$(date -Is)" "$*" >"$status_file.new"
+    mv -f "$status_file.new" "$status_file"
+}
+
+subvol_id() { btrfs inspect-internal rootid "$1"; }
+
+mount_top() {
+    mkdir -p "$top"
+    mountpoint -q "$top" && return 0
+    mount -o subvolid=5,noatime "$(findmnt -no SOURCE / | sed 's/\[.*//')" "$top"
+    # Private: the system mounts below don't propagate back into it (or anywhere else).
+    mount --make-private "$top"
+}
+
+is_staged() {
+    mount_top
+    [[ $(subvol_id "$top/@") != $(subvol_id /) ]]
+}
+
+delete_subvol() {
+    local path=$1
+    [[ -e $path ]] || return 0
+    [[ $(subvol_id "$path") != $(subvol_id /) ]] || die "refusing to delete $path: it is the running system"
+    btrfs -q subvolume delete --recursive "$path"
+}
+
+# Mounts the system subvolume $1 at $2, with what pacman and its hooks need, and $3 as its /efi.
+mount_chroot() {
+    local subvol=$1 root=$2 efi=$3
+    mkdir -p "$root"
+    mount --bind "$subvol" "$root"
+    mount --make-private "$root"
+    mount -t proc proc "$root/proc"
+    mount --rbind --make-rslave /sys "$root/sys"
+    mount --rbind --make-rslave /dev "$root/dev"
+    mount -t tmpfs -o mode=755 tmpfs "$root/run"
+    mount -t tmpfs tmpfs "$root/tmp"
+    mount --rbind --make-rslave /var "$root/var"
+    mount --bind "$efi" "$root/efi"
+    # DNS: /etc/resolv.conf points into systemd-resolved's runtime directory.
+    mkdir -p "$root/run/systemd/resolve"
+    mount --bind -o ro /run/systemd/resolve "$root/run/systemd/resolve"
+}
+
+unmount_chroot() {
+    local root=$1
+    mountpoint -q "$root" || return 0
+    # Private first: unmounting a copy that is still a peer of a system mount (/sys/fs/cgroup,
+    # /dev/pts...) would unmount that system mount too.
+    mount --make-rprivate "$root"
+    umount -R "$root"
+}
+
+cleanup() {
+    unmount_chroot "$next_root"
+    rm -rf "$esp_staging"
+    if mountpoint -q "$top"; then umount "$top"; fi
+    rmdir "$top" 2>/dev/null || true
+    return 0
+}
+
+pacman_in() {
+    chroot "$1" pacman --hookdir /etc/pacman.d/hooks --hookdir "$hook_overrides" "${@:2}"
+}
+
+# Copies the files that hooks wrote into the staging ESP onto the real one, each as a new file
+# renamed over the old; the boot image also replaces the firmware's fallback copy.
+install_esp_files() {
+    local file rel
+    while IFS= read -r -d '' file; do
+        rel=${file#"$esp_staging"/}
+        install_esp_file "$file" "$rel"
+        [[ $rel != "$uki" ]] || install_esp_file "$file" "$fallback_uki"
+    done < <(find "$esp_staging" -type f -print0)
+}
+
+install_esp_file() {
+    local source=$1 target=/efi/$2
+    mkdir -p "$(dirname "$target")"
+    cp "$source" "$target.new"
+    sync "$target.new"
+    mv -f "$target.new" "$target"
+    log "updated /efi/$2"
+}
+
+stage() {
+    local is_dry_run=$1
+    exec 8>"$rw_lock"
+    flock -n 8 || { log "a system change (gamekid-rw) is running: trying again later"; return 0; }
+    trap cleanup EXIT
+    trap 'set_status "failed at line $LINENO (see the journal)"' ERR
+    if [[ $is_dry_run == no && -n $(find "$last_check_file" -mmin -"$check_interval_min" 2>/dev/null) ]]; then
+        log "checked less than a week ago ($(date -r "$last_check_file" -I)): nothing to do"
+        return 0
+    fi
+    mount_top
+    if is_staged; then
+        log "an update is already staged: it applies at the next boot"
+        return 0
+    fi
+    delete_subvol "$top/@next" # left by an interrupted run
+
+    btrfs -q subvolume snapshot "$top/@" "$top/@next"
+    mkdir -p "$esp_staging/EFI/Linux" "$esp_staging/EFI/limine"
+    mount_chroot "$top/@next" "$next_root" "$esp_staging"
+
+    pacman_in "$next_root" -Sy --noconfirm --noprogressbar
+    # -Qu exits 1 both when nothing is out of date (no output) and on errors (a message).
+    local updates status=0
+    updates=$(pacman_in "$next_root" -Qu 2>&1) || status=$?
+    if ((status != 0)) && [[ -n $updates ]]; then
+        set_status "failed: pacman -Qu (see the journal)"
+        die "pacman -Qu failed: $updates"
+    fi
+    updates=$(grep -v '\[ignored\]' <<<"$updates" || true)
+    if [[ -z $updates ]]; then
+        log "up to date"
+        unmount_chroot "$next_root"
+        delete_subvol "$top/@next"
+        set_status "up to date"
+        touch "$last_check_file"
+        return 0
+    fi
+    log "updating: $(wc -l <<<"$updates") packages"$'\n'"$updates"
+    if ! pacman_in "$next_root" -Su --noconfirm --noprogressbar; then
+        unmount_chroot "$next_root"
+        delete_subvol "$top/@next"
+        set_status "failed: pacman -Su (see the journal)"
+        die "pacman -Su failed: nothing staged"
+    fi
+    # As the first boot of an updated system would: marks /etc and /var up to date with /usr.
+    chroot "$next_root" /usr/lib/systemd/systemd-update-done
+    unmount_chroot "$next_root"
+
+    if [[ $is_dry_run == yes ]]; then
+        log "dry run: the updated system worked out, dropping it"
+        find "$esp_staging" -type f -printf 'gamekid-update: would update /efi/%P\n' >&2
+        delete_subvol "$top/@next"
+        return 0
+    fi
+    snapper -c root create --cleanup-algorithm number --description "before gamekid-update"
+    limine-snapper-sync || log "limine-snapper-sync failed: the recovery menu may miss the new snapshot"
+    install_esp_files
+    btrfs filesystem sync "$top"
+    mv --exchange -T "$top/@next" "$top/@"
+    delete_subvol "$top/@previous"
+    mv -T "$top/@next" "$top/@previous"
+    btrfs filesystem sync "$top"
+    set_status "staged: $(wc -l <<<"$updates") packages, applied at the next boot"
+    touch "$last_check_file"
+    log "staged: the next boot starts the updated system"
+}
+
+# Rebuilds the boot image from the system at $top/@ (after a swap back), onto the real ESP.
+rebuild_boot_image() {
+    mount_chroot "$top/@" "$next_root" /efi
+    chroot "$next_root" mkinitcpio -P >/dev/null
+    unmount_chroot "$next_root"
+    install_esp_file "/efi/$uki" "$fallback_uki"
+}
+
+discard() {
+    exec 8>"$rw_lock"
+    flock 8
+    trap cleanup EXIT
+    is_staged || die "no update is staged"
+    [[ $(subvol_id "$top/@previous") == $(subvol_id /) ]] || die "@previous isn't the running system"
+    mv --exchange -T "$top/@previous" "$top/@"
+    rebuild_boot_image
+    delete_subvol "$top/@previous"
+    set_status "discarded"
+    log "discarded: the next boot starts the running system again"
+}
+
+rollback() {
+    exec 8>"$rw_lock"
+    flock 8
+    trap cleanup EXIT
+    ! is_staged || die "an update is staged: discard it instead"
+    [[ -e $top/@previous ]] || die "no previous system (@previous) to go back to"
+    mv --exchange -T "$top/@previous" "$top/@"
+    rebuild_boot_image
+    set_status "rolled back: the next boot starts the previous system"
+    log "rolled back: reboot to start the previous system (undo with discard)"
+}
+
+# Prints the user's app cgroups that match $2 and have processes in them.
+user_cgroups() {
+    local uid=$1 pattern=$2
+    local slice=/sys/fs/cgroup/user.slice/user-$uid.slice/user@$uid.service/app.slice
+    local cgroup
+    for cgroup in "$slice"/$pattern; do
+        [[ -n $(<"$cgroup/cgroup.procs") ]] && echo "$cgroup"
+    done
+    return 0
+}
+
+# Closes the game in cgroup GAME (of user UID): the ScummVM VM writes its whole state, to resume
+# from it after the reboot; any other game quits (gamekid-quit-game).
+close_game() {
+    local game=$1 uid=$2
+    if pgrep -x scummvm-vm --cgroup "${game#/sys/fs/cgroup}" >/dev/null; then
+        runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" /usr/local/bin/gamekid-scummvm-vm save || return 1
+    else
+        /usr/local/bin/gamekid-quit-game
+    fi
+    local deadline=$((SECONDS + quit_timeout_s))
+    while [[ -e $game/cgroup.procs && -n $(<"$game/cgroup.procs") ]]; do
+        if ((SECONDS >= deadline)); then
+            log "the game didn't quit within ${quit_timeout_s}s"
+            return 1
+        fi
+        sleep 0.5
+    done
+}
+
+reboot_if_staged() {
+    local is_dry_run=$1
+    trap cleanup EXIT
+    if ! is_staged; then
+        [[ $is_dry_run == yes ]] || return 0
+        log "dry run: nothing is staged, but going on as if"
+    fi
+    local uid home
+    uid=$(id -u "$user")
+    home=$(getent passwd "$user" | cut -d: -f6)
+    if [[ -n $(user_cgroups "$uid" 'app-steam-app*.scope') ]]; then
+        log "a Steam game is running: not rebooting now"
+        return 0
+    fi
+    local game command_file=/run/user/$uid/$game_command_file
+    game=$(user_cgroups "$uid" "$game_scope")
+    if [[ -n $game ]]; then
+        [[ -s $command_file ]] || die "a game is running, but $command_file is missing: not rebooting"
+        local command
+        command=$(base64 -w0 "$command_file")
+        if [[ $is_dry_run == yes ]]; then
+            log "dry run: would quit the game in $game and start again after the reboot:"
+            tr '\0' ' ' <"$command_file" >&2
+            echo >&2
+            return 0
+        fi
+        local was_frozen
+        was_frozen=$(<"$game/cgroup.freeze")
+        echo 0 >"$game/cgroup.freeze" # it must run to save, or to handle the quit signals
+        if ! close_game "$game" "$uid"; then
+            echo "$was_frozen" >"$game/cgroup.freeze"
+            die "the game didn't close: not rebooting"
+        fi
+        install -d -o "$user" -g "$user" "$(dirname "$home/$resume_file")"
+        base64 -d <<<"$command" >"$home/$resume_file"
+        chown "$user:" "$home/$resume_file"
+        sync
+        log "saved and closed the game: it starts again after the reboot"
+    fi
+    if [[ $is_dry_run == yes ]]; then
+        log "dry run: would reboot now (no game running)"
+        return 0
+    fi
+    log "rebooting into the staged update"
+    systemctl reboot
+}
+
+case ${1:-} in
+stage)
+    case ${2:-} in
+    "") stage no ;;
+    --dry-run) stage yes ;;
+    *) die "unknown option ${2}" ;;
+    esac
+    ;;
+reboot)
+    case ${2:-} in
+    "") reboot_if_staged no ;;
+    --dry-run) reboot_if_staged yes ;;
+    *) die "unknown option ${2}" ;;
+    esac
+    ;;
+status)
+    trap cleanup EXIT
+    if is_staged; then echo "an update is staged for the next boot"; else echo "nothing staged"; fi
+    [[ ! -e $status_file ]] || echo "last run: $(cat "$status_file")"
+    ;;
+discard) discard ;;
+rollback) rollback ;;
+is-staged)
+    trap cleanup EXIT
+    is_staged
+    ;;
+*) sed -n '2,9s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac

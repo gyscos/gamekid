@@ -1,0 +1,51 @@
+#!/bin/bash
+# Usage: build WORK_DIR [HOST]
+# Builds the ScummVM guest of gamekid-scummvm-vm on this (Arch) machine: a minimal Arch system with
+# the stock scummvm package that boots straight into ScummVM (guest-init) in the cage compositor, no
+# network, no systemd as init. Writes WORK_DIR/out/{system.img,vmlinuz,initramfs.img}; with HOST,
+# copies them to HOST:/games/vm/scummvm/. Needs sudo, pacstrap and mkfs.ext4.
+#
+# The guest is never updated in place: it has no network, and rebuilding it replaces it whole. Build
+# it with no game running in the VM and no saved VM state on HOST (a state only restores into the
+# exact system it was taken from).
+set -euo pipefail
+
+work=$(realpath "$1")
+host=${2:-}
+here=$(dirname "$(realpath "$0")")
+root=$work/root
+out=$work/out
+packages=(base linux mkinitcpio scummvm mesa cage seatd qemu-guest-agent)
+
+sudo rm -rf "$root"
+mkdir -p "$root" "$out"
+sudo pacstrap -c -G -M "$root" "${packages[@]}"
+
+sudo install -D -m755 "$here/guest-init" "$root/usr/local/bin/gamekid-guest-init"
+sudo mkdir -p "$root/games" "$root/saves"
+echo gamekid-scummvm | sudo tee "$root/etc/hostname" >/dev/null
+sudo tee "$root/etc/mkinitcpio-guest.conf" >/dev/null <<'EOF'
+MODULES=(virtio_pci virtio_blk ext4)
+HOOKS=(base udev modconf block filesystems)
+COMPRESSION=zstd
+EOF
+kernel=$(basename "$root"/usr/lib/modules/*)
+sudo arch-chroot "$root" mkinitcpio -c /etc/mkinitcpio-guest.conf -k "$kernel" -g /boot/initramfs-guest.img
+sudo cp "$root/boot/vmlinuz-linux" "$out/vmlinuz"
+sudo cp "$root/boot/initramfs-guest.img" "$out/initramfs.img"
+sudo rm -f "$root"/boot/initramfs-*.img
+
+size_mb=$(( $(sudo du -sm "$root" | cut -f1) * 12 / 10 + 64 ))
+rm -f "$out/system.img"
+sudo mkfs.ext4 -q -L gk-guest -d "$root" "$out/system.img" "${size_mb}M"
+sudo chown "$(id -u):$(id -g)" "$out"/*
+echo "guest: kernel $kernel, system.img ${size_mb} MB, scummvm $(pacman -r "$root" -Q scummvm | cut -d' ' -f2)"
+
+if [[ -n $host ]]; then
+    ssh "root@$host" install -d -o gamekid -g gamekid /games/vm /games/vm/scummvm
+    # Inherited by the VM states written there: half the size, so a cold start reads them twice as
+    # fast, and the page cache holds them uncompressed.
+    ssh "root@$host" btrfs property set /games/vm/scummvm compression zstd
+    rsync -t --sparse --chmod=F644 --chown=gamekid:gamekid --info=progress2 \
+        "$out/system.img" "$out/vmlinuz" "$out/initramfs.img" "root@$host:/games/vm/scummvm/"
+fi

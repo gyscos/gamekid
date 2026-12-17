@@ -15,7 +15,7 @@ RetroArch, the Humongous games in ScummVM, and a few Steam games through a hidde
 | `splash-overlay/` | Shows the splash over gamescope until ES-DE has drawn (`gamekid-splash-cover`) |
 | `lockscreen/` | The lock screen and play-time warnings, drawn over the game for `gamekid-timekeeper` |
 | `hide-content-type/` | Keeps gamescope from setting the HDMI content type, which would blank the screen |
-| `scummvm/` | ScummVM package patched to save on quit and on request (lock), so that the Humongous games resume where they were left |
+| `scummvm-vm/` | The ScummVM VM's guest system (`build`), for `gamekid-scummvm-vm` |
 | `splash.py` | Generates the splash image |
 | `dump_windows.sh` | Backup of the original Windows install, made before wiping it |
 
@@ -30,8 +30,9 @@ The scripts in `rootfs/usr/local/bin` each start with what they do. The main one
   saved where possible, frozen, and kept for the next player. Not enabled until the reader is in;
   `gamekid-timekeeper send insert NAME` / `send remove` stand in for the reader when testing.
 - `gamekid-game-run`: ES-DE starts every game through it, in a scope the timekeeper can freeze.
-- `gamekid-scummvm-run`: starts a ScummVM game from its quit save, if there is one. Deleting
-  `~/saves/scummvm/<target>.s00` starts the game from the beginning.
+- `gamekid-scummvm-run`: starts a ScummVM game: in the ScummVM VM if it is on the VM's game disk,
+  otherwise from ScummVM's autosave, if there is one. Deleting `~/saves/scummvm/<target>.s00`
+  starts the game from the beginning.
 - `gamekid-rw COMMAND`: runs a command with the system partition writable (see below).
 
 ## Read-only system
@@ -59,6 +60,49 @@ copy the file back here, or the next deploy reverts it.
 Adding a game: add a line to `rootfs/etc/gamekid/games.conf`, deploy, then run `gamekid-link-roms`
 on the GameKid (it restarts ES-DE).
 
+## Updates
+
+`gamekid-update` (weekly: its timer ticks 10 min after boot and then daily, and it skips runs
+within 7 days of its last check) updates the packages without ever
+touching the running system, since the power can be cut at any time: it snapshots the system
+subvolume, runs `pacman -Syu` in the copy at idle priority, and swaps the copy in with one atomic
+rename, so the next boot starts the updated system. At night (04:00-05:45, every 15 min) it reboots
+if an update was staged since the last boot, unless a Steam game is running. The running game is started again after
+the reboot: a RetroArch game is quit (which saves it), a game in the ScummVM VM has its whole state
+written to disk and restored, and any other ScummVM game is quit, so it loses the progress since
+its last autosave. `gamekid-update status`, `discard` (before the reboot) and `rollback`
+(after it; the previous system is kept as `@previous`). A snapper snapshot from before each update
+is in the Limine recovery menu too.
+
+While an update is staged, `gamekid-rw` (and so `deploy` and manual pacman runs) refuses to change
+the running system, whose changes would be lost: reboot first, or `gamekid-update discard`.
+
+## ScummVM VM (Humongous games)
+
+Stock ScummVM can't save the Humongous games on quit, so they run in a small QEMU/KVM VM instead
+(`gamekid-scummvm-vm`), whose whole state can be written to disk before an update reboot and
+restored after it. The guest is a minimal Arch system with the stock `scummvm` package, which boots
+into a session (in the cage compositor) that waits for the game to run, and powers off when ScummVM
+exits. It has no network, and it is never updated in place.
+
+A game starts in ~1.3 s (natively ~0.8 s): each start restores a snapshot of the guest waiting for
+its game (the boot snapshot, ~760 MB, with ScummVM and Mesa already read into its memory), then
+sets the guest's clock and sends it the game, through the QEMU guest agent. The first start after
+the guest or the game disk changes boots instead and takes the snapshot (~11 s). `gamekid-frontend`
+reads the snapshot into the page cache after boot, so the first start of the day is as fast. The
+snapshots are stored with btrfs zstd compression (half the size; set on `/games/vm/scummvm` by
+`build`), which halves the time to read them from the disk.
+
+- `scummvm-vm/build WORK_DIR gk2000` builds the guest on an Arch machine (sudo, pacstrap) and copies
+  it to `/games/vm/scummvm/`. Rebuilding it drops any saved VM state.
+- `gamekid-scummvm-vm prepare` (as `gamekid`) builds the read-only game disk from the HE targets in
+  `scummvm.ini`, and seeds the save disk `~/saves/scummvm-vm.img` once with their saves and settings.
+  Run it again after adding a Humongous game.
+- The pad and the PinSim keys are passed through to the guest. Quitting (Select + Start) stops the
+  VM at once: progress since the game's last save is lost, as with ScummVM itself.
+- A saved state is restored only into the disks and the machine type that it was taken with;
+  otherwise the game boots afresh, with its in-game saves.
+
 ## Kernel updates
 
 The GameKid runs `linux-gamekid` (https://github.com/gyscos/linux-gamekid), Arch's kernel with an
@@ -73,8 +117,6 @@ The boot files on the ESP are named after it (`vmlinuz-linux-gamekid`,
 `initramfs-linux-gamekid.img`, for the Limine recovery menu; the firmware boots
 `EFI/Linux/gamekid.efi`), and so are the "Current system" entries of `/efi/limine.conf` (which is
 not in this repository).
-
-`scummvm` is held back in `IgnorePkg` too: `scummvm/deploy` builds and installs the patched package.
 
 ## Power limit (12 V units on 3 A battery banks)
 
