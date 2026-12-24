@@ -365,7 +365,9 @@ Front-view coordinates (X, Z):
   12 mm cleat). Screws (X, Z): top cleat (123.65, 255.44) (358.95, 255.44); bottom cleat (123.65, 12)
   (358.95, 12); side cleats (12, 75.86) (470.6, 75.86) (12, 191.58) (470.6, 191.58). Every screw is >= 15 from a
   cleat piece end (checked) and its countersink edge >= 6.9 from the nearest vent.
-- Cleat pieces (12 x 12 hardwood, cut by hand): top 470.6 (X 6..476.6); sides 2 x 231.44 (Z 18..249.44); bottom
+- Cleat pieces (12 x 12 hardwood, cut by hand): top 208.3 (X 6..214.3) + 198.3 (X 278.3..476.6), the gap behind
+  the NFC reader so a driver reaches its top M2 screws (X 222.8 and 269.8, Z 258.4: 8.5 from the gap ends; P17's
+  `TOP_CLEAT_GAP_X`, checked there; not in the Onshape model yet); sides 2 x 231.44 (Z 18..249.44); bottom
   220.3 (X 6..226.3) + 169.2 (X 256.3..425.5) + 28 (X 448.6..476.6). Bottom screws: (123.65, 12) is 102.65 from
   the nearest piece end, (358.95, 12) is 66.55 (>= `screwEndDistance` 15, checked by the shell feature).
 - **Pull tab** (on since 2026-11-28): notch **22 wide x 1.5 deep** in U7's bottom edge, X 230.3..252.3 (`pullTabX`

@@ -5,9 +5,9 @@ hand-cut slot from above and its bezel is glued to the panel's top face. Under t
 sits on the wood and stays dry; inside it, a recessed glue band with grooves takes the epoxy and sends any excess
 inward, into the hole, never out onto the panel.
 
-The NFC reader (A73E, PN532 with USB-C) is screwed by its four corner holes onto short posts on the sleeve's back
-wall, from inside the cabinet once P17 is glued in. Its size and holes are estimated from the seller's photo (scaled
-by the USB-C port, 8.9 mm wide): READER_* are to be measured on the real board.
+The NFC reader is screwed by its four corner holes onto short posts on the sleeve's back
+wall, from inside the cabinet once P17 is glued in. The board (sold as a TMS512 "MiniCopy", PN532 behind a CH340
+USB serial port) is mounted bare, without its acrylic covers: it reads a tag through its flat back at 25 mm.
 
 Run from this directory:
     uv run -q --python 3.12 --with build123d --with shapely --with fonttools python slot_pocket.py OUT_DIR \
@@ -43,6 +43,9 @@ PANEL_T_MM = 5.1
 PANEL_UNDER_Z = PANEL_TOP_Z - PANEL_T_MM
 PANEL_FRONT_Y, PANEL_BACK_Y = 61.6, 150.0
 CLEAT_FRONT_Y = 132.8  # cleat under the panel's back edge, Z 250.3..262.3
+# The top back cleat is in 2 pieces, with this gap behind the reader: a driver reaches its top screws.
+TOP_CLEAT_GAP_X = (214.3, 278.3)
+DRIVER_ROOM_MM = 8.0  # from a screw's axis to the cleat, for the driver's shaft
 SLOT_X = PANEL_W_MM / 2
 SLOT_Y = PANEL_BACK_Y - HOLE_FROM_BACK_MM
 HOLE_WANDER_MM = 3.0  # how far the hand-cut straight edges may stray
@@ -63,21 +66,23 @@ DRY_RIM_MM = 2.0  # flat ring at the bezel's outer edge, on the wood, kept free 
 GLUE_RECESS_MM = 0.3  # glue band below the rim: the glue line's thickness
 GROOVE_W_MM, GROOVE_DEPTH_MM, GROOVE_PITCH_MM = 2.0, 0.6, 8.0  # below the glue band, open toward the hole
 
-# Reader board, estimated from the photo: long side along X, USB-C at the +X end, flat back against the posts.
-READER_LENGTH_MM = 54.0
+# Reader board, measured 2026-12-17: long side along X, USB-C at the +X end, flat back toward the posts.
+READER_LENGTH_MM = 53.0
 READER_HEIGHT_MM = 38.0
 READER_T_MM = 1.6
 READER_HOLE_DIA_MM = 2.2  # M2
-READER_HOLE_INSET_MM = 3.0  # hole centres from the board's edges
-READER_ANTENNA_OFFSET_MM = 4.0  # antenna loop centre from the board centre, away from the USB-C end
+READER_HOLE_INSET_MM = 3.0  # hole centres from the board's edges: 47 x 32 apart
+READER_ANTENNA_OFFSET_MM = 5.0  # antenna loop centre from the board centre, away from the USB-C end (loop 2..41 from
+# the far end)
 READER_PARTS_MM = 3.3  # tallest part on the front: the USB-C receptacle
 USB_PLUG_T_MM = 7.0  # cable plug's overmould, centred on the receptacle
 USB_PORT_W_MM = 8.9
 USB_PORT_DEPTH_MM = 7.5
 USB_PORT_OVERHANG_MM = 1.0  # the receptacle sticks out past the board's edge
 
-# Posts for M2 x 5 self-tapping screws for plastics (or the Voron kits' M2 x 10 cut to 5). Their height is what the
-# panel hole lets through; the pilot goes 1 mm into the wall, which leaves 0.6 between it and the cartridge's channel.
+# Posts for the reader's own M2 screws (~6 long, an M2 nut under each head as a spacer), which cut their thread in the
+# pilots. Their height is what the panel hole lets through; the pilot goes 1 mm into the wall, which leaves 0.6
+# between it and the cartridge's channel.
 POST_H_MM = 3.0
 POST_DIA_MM = 5.0
 PILOT_DIA_MM = 1.6  # 1.8 if the screws turn out to be ST2.2
@@ -231,7 +236,10 @@ def mesh_sections(part: Solid, heights: np.ndarray) -> Iterator[list[Polygon]]:
             points = []
             for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
                 if d[a] * d[b] < 0:
-                    a, b = min(a, b), max(a, b)  # the same edge gives the same point in both its triangles
+                    # Faces carry their own copies of an edge's vertices: order the ends by position, not index, so
+                    # that the edge gives the same point in the triangles of both its faces.
+                    if tuple(v[a]) > tuple(v[b]):
+                        a, b = b, a
                     k = d[a] / (d[a] - d[b])
                     x, z = v[a, 0] + k * (v[b, 0] - v[a, 0]), v[a, 2] + k * (v[b, 2] - v[a, 2])
                     points.append((SLOT_X - p16.W_MM / 2 + x, SLOT_Y + p16.T_MM / 2 - z))
@@ -446,6 +454,10 @@ def checks(s: Slot, p17: Solid) -> Iterator[Check]:
     r = reader(s)
     plug_front_y = r.front_y + READER_PARTS_MM / 2 + USB_PLUG_T_MM / 2
     yield Check("reader bay: USB-C plug to the cleat", CLEAT_FRONT_Y - plug_front_y, 2.0)
+    top_z = max(z for _, z in r.holes)
+    top_xs = [x for x, z in r.holes if z == top_z]
+    yield Check("reader top screws: driver room to the top cleat's gap ends",
+                min(min(x - TOP_CLEAT_GAP_X[0], TOP_CLEAT_GAP_X[1] - x) for x in top_xs), DRIVER_ROOM_MM)
     # The top posts' slopes reach up into the panel hole: the pass-through check above covers them.
     yield Check("board under the panel", PANEL_UNDER_Z - (r.centre_z + READER_HEIGHT_MM / 2), 0.3)
     yield Check("pilot holes to the cartridge's channel", pilot_holes(s).distance_to(cavity(s)), 0.5)
