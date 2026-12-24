@@ -1,5 +1,5 @@
 """Meshes for the Blender renders (scene.py), all in cabinet coordinates (mm): the screen unit from shell.step with
-U5 replaced by the slotted panel, the PinSim box (pinsim_box.py) and its hardware from docking.step, P17 and the NFC
+U5 replaced by the slotted panel and the top cleat in its two pieces, the PinSim box (pinsim_box.py) and its hardware from docking.step, P17 and the NFC
 reader, the resin cartridge (P16a + P16b) seated in the slot and alone (model axes), and the laser marks (U1 / U2
 triangles and frame line, U4 wordmark) as thin decals from onshape/laser_boards.py.
 
@@ -17,7 +17,7 @@ GK = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(GK / "cartridge"), str(GK / "onshape"), str(GK / "art")]
 
 import numpy as np
-from build123d import Compound, Face, Vector, Wire, export_stl, extrude, import_step
+from build123d import Box, Compound, Face, Pos, Vector, Wire, export_stl, extrude, import_step
 from shapely import affinity
 from shapely.geometry import MultiPolygon
 
@@ -82,7 +82,10 @@ def main() -> None:
 
     shell = import_step(str(EXPORTS / "shell.step"))
     for ch in shell.children:
-        if not ch.label.startswith("U5"):
+        if ch.label == "W2 Cleat back top":  # cut round the NFC reader
+            x0, x1 = sp.TOP_CLEAT_GAP_X
+            w.save(ch.label, ch - Pos((x0 + x1) / 2, 140, 256) * Box(x1 - x0, 40, 40), "part")
+        elif not ch.label.startswith("U5"):
             w.save(ch.label, ch, "part")
     for ch in import_step(str(EXPORTS / "docking.step")).children:
         if not ch.label.startswith(("REF PinSim", "REF U3", "REF USB plug")):  # the panels come from pinsim_box

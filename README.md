@@ -13,7 +13,7 @@ emulation (SNES, PlayStation) and light Steam games.
 | CAD | Onshape (FeatureScript) + Python | SolidCraft |
 | Folder | [`gk2000/`](gk2000) | [`gk3000/`](gk3000) |
 
-![GameKid 2000 bolted to its PinSim controller box](gk2000/renders/front.jpg)
+![GameKid 2000 with a cartridge in its slot, bolted to its PinSim controller box](gk2000/renders/front.jpg)
 
 <p>
 <img src="gk2000/renders/player.jpg" width="32%" alt="Player view">
@@ -21,8 +21,10 @@ emulation (SNES, PlayStation) and light Steam games.
 <img src="gk2000/renders/inside.jpg" width="32%" alt="Inside, back panel removed">
 </p>
 
-*Blender renders of the final design (December 2026). Inside: the mini PC in its cradle on the floor, the screen
-stack on its carrier plate, the speaker mounts and the USB-C power inlet.*
+*Blender renders of the console as built (December 2026, `gk2000/render/`). Inside: the mini PC in its cradle on the
+floor, the screen and its driver board on their carrier plate, the NFC reader behind the cartridge slot, the speakers,
+the audio isolator above a handhold cup, the USB-C power inlet, and the two USB cables that go to the
+controller box (buttons and analog stick). The cable routes are approximate.*
 
 ## GameKid 2000
 
@@ -51,6 +53,8 @@ back, every component held by a printed ASA part bolted through a panel face.
     Colours: red = inner cuts, green = outlines (cut last), blue = score, black fill = engrave.
   - `shell.step`, `docking.step`: STEP exports; `ref/`: placeholder bodies of the bought parts.
 - `gk2000/art/`: back-panel logo and engraving mockups.
+- `gk2000/render/`: the Blender renders in `gk2000/renders/` (`meshes.py`, then `scene.py`; `wiring.py` has the cables
+  and small parts, and checks that no cable runs through a part).
 - [`gk2000/software/`](gk2000/software): the Arch Linux + ES-DE kiosk software and configuration, with a script
   that deploys it to the GameKid.
 - `gk2000/concept_render.py`, `layout_plan.py`, `itx_fit.py`, `panel_art.py`: early concept tools for both

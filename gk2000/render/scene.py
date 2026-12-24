@@ -2,7 +2,9 @@
 or of the cartridge alone, from the meshes that meshes.py writes.
 
 Run: blender -b -P scene.py -- MESH_DIR SHOT OUT.png [SAMPLES]
-SHOT: full | full_left | full_high | full_slot | full_io | full_stick (the console), cart_front | cart_back (the cartridge alone).
+SHOT: front | player | side | inside (the README's), full | full_left | full_high | full_slot | full_io | full_stick (the
+console), cart_front | cart_back (the cartridge alone). inside: from behind, without the back panel, with the wiring
+and the small parts of wiring.py.
 Renders on the GPU (OptiX) when there is one.
 
 Colours as built: maple ply with laser-charred cut edges, charcoal ASA prints, purple handhold cups (P10), very
@@ -18,7 +20,10 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
+
+sys.path.append(str(Path(__file__).resolve().parent))
+import wiring
 
 GK = Path(__file__).resolve().parent.parent
 EXPORTS = GK / "exports/build-b"
@@ -76,7 +81,7 @@ def wood(name, light, dark, scale=0.12, direction="Z"):
 
 
 PLY = wood("ply", (200, 156, 104), (176, 128, 80))
-PLY_SLOPED = wood("ply sloped", (200, 156, 104), (176, 128, 80), direction="Y")  # grain along X on a slope
+PLY_SLOPED = wood("ply sloped", (200, 156, 104), (176, 128, 80), direction="Y")  # grain along X on a slope or flat
 PINE = wood("pine", (205, 160, 100), (170, 120, 66), 0.08)
 CHAR = principled("laser char", (62, 40, 24), 0.85)
 MDF = principled("mdf", (150, 118, 82), 0.9)
@@ -92,28 +97,49 @@ WHITE = principled("ASA white", (235, 235, 230), 0.5)
 PURPLE = principled("ASA purple", (110, 40, 180), 0.5)
 PINK = principled("resin light pink", (248, 200, 215), 0.3, coat=0.2)
 USB_BLUE = principled("usb3 blue", (20, 70, 200), 0.4)
+BEELINK = principled("mini PC", (26, 28, 38), 0.4)
 BTN_RING = principled("button ring", (20, 50, 150), 0.35, coat=0.4)
 BTN_CAP = principled("button cap", (60, 140, 230), 0.25, coat=0.6)
 BALL = principled("ball top", (210, 30, 30), 0.15, coat=0.8)
+PCB_BLACK = principled("pcb black", (16, 17, 20), 0.3, coat=0.4)
+WIRING = {  # materials named in wiring.py
+    "black": BLACK, "steel": STEEL, "print": ASA, "pcb green": PCB_GREEN,
+    "white cable": principled("white cable", (225, 226, 228), 0.4),
+    "grey": principled("grey cable", (120, 122, 128), 0.4),
+    "wire red": principled("wire red", (190, 20, 20), 0.35),
+    "wire green": principled("wire green", (20, 130, 50), 0.35),
+    "wire yellow": principled("wire yellow", (230, 190, 20), 0.35),
+    "white plastic": principled("white plastic", (222, 222, 216), 0.4),
+    "vga blue": principled("vga blue", (30, 70, 190), 0.4),
+    "buck blue": principled("heat-shrink blue", (40, 90, 200), 0.25),
+    "terminal blue": principled("terminal blue", (25, 95, 200), 0.4),
+    "lever orange": principled("lever orange", (235, 120, 20), 0.4),
+    "pcb yellow": principled("pcb yellow", (200, 150, 40), 0.4, coat=0.2),
+    "coil red": principled("coil red", (200, 40, 70), 0.35),
+    "black chip": principled("chip", (40, 41, 44), 0.35),
+}
+BLACK_OXIDE = principled("black oxide", (40, 40, 44), 0.35, metal=0.8)
 
 MATERIAL_RULES = [  # first key found in the mesh name wins; anything else is a charcoal print
     ("P16", PINK), ("foot", RUBBER), ("screw", STEEL), ("washer", STEEL), ("T-nut", STEEL),
-    ("encoder board", PCB_GREEN), ("flipper", BTN_CAP), ("reader", PCB_BLUE), ("PinSim bottom", MDF),
+    ("encoder board", PCB_GREEN), ("flipper", BTN_CAP), ("reader", PCB_BLACK), ("PinSim bottom", MDF),
     ("PinSim top", PLY_SLOPED), ("PinSim", PLY), ("W2", PINE),
 ]
 EXPORTED_PARTS = [  # exports/build-b meshes in cabinet coordinates that the STEP files lack
     ("P3_front_io_plate", ASA), ("P4L_speaker_mount", ASA), ("P4R_speaker_mount", ASA),
     ("P5a_pc_cradle_front", ASA), ("P5b_pc_cradle_back", ASA), ("P5c_pc_clamp_bar", ASA), ("P6_cable_anchor", ASA),
     ("P7_usbc_inlet", ASA), ("P13_screen_retainer_frame", ASA), ("P14_driver_board_mount", ASA),
-    ("P10_handhold_cup", PURPLE), ("ref/REF_Beelink", ALU), ("ref/REF_speaker_L", BLACK),
+    ("P10_handhold_cup", PURPLE), ("ref/REF_Beelink", BEELINK), ("ref/REF_speaker_L", BLACK),
     ("ref/REF_speaker_R", BLACK), ("ref/REF_driver_board", PCB_GREEN), ("ref/REF_buck_12V", ALU),
+    ("ref/REF_keypad", PCB_GREEN), ("ref/REF_PD_PD_trigger_PCB", PCB_BLUE), ("ref/REF_PD_USB_C_receptacle", STEEL),
+    ("ref/REF_PD_DIP_switch_body", USB_BLUE), ("ref/REF_PD_screw_terminal_block", USB_BLUE),
     ("ref/W1_carrier_plate", PLY),
 ]
 
 
 def material_for(name):
-    if re.match(r"U\d", name):  # the screen unit's panels
-        return PLY
+    if re.match(r"U\d", name):  # the screen unit's panels; U5 (top) and U6 (floor) lie flat
+        return PLY_SLOPED if name.startswith(("U5", "U6")) else PLY
     return next((m for key, m in MATERIAL_RULES if key in name), ASA)
 
 
@@ -364,6 +390,7 @@ def add_lcd():
     b = n["Principled BSDF"]
     b.inputs["Base Color"].default_value = (0.005, 0.005, 0.006, 1)
     b.inputs["Roughness"].default_value = 0.08
+    b.inputs["Specular IOR Level"].default_value = 0.15  # the splash stays readable under the lights
     tex = n.new("ShaderNodeTexImage")
     tex.image = bpy.data.images.load(str(SCREEN_IMG))
     m.node_tree.links.new(tex.outputs["Color"], b.inputs["Emission Color"])
@@ -371,9 +398,182 @@ def add_lcd():
     lcd.data.materials.append(m)
 
 
+# ----------------------------------------------------------------------------- wiring and small parts
+def basis(axes, origin_mm):
+    """Transform from a frame of three axes (columns), its origin in mm."""
+    m = Matrix([Vector(a) for a in axes]).transposed().to_4x4()
+    m.translation = Vector(origin_mm) * MM
+    return m
+
+
+def lying_on(axis, base_mm):
+    """Frame with Z along `axis` from `base_mm`."""
+    m = Vector((0, 0, 1)).rotation_difference(Vector(axis)).to_matrix().to_4x4()
+    m.translation = Vector(base_mm) * MM
+    return m
+
+
+def add_box(b: wiring.Box):
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    ob = bpy.context.object
+    for v in ob.data.vertices:
+        v.co = [c * s * MM for c, s in zip(v.co, b.size)]
+    ob.matrix_world = basis(b.axes, b.centre)
+    bevel = ob.modifiers.new("round", "BEVEL")
+    bevel.width = min(b.bevel, min(b.size) * 0.3) * MM
+    bevel.segments = 3
+    ob.data.materials.append(WIRING[b.material])
+    bpy.ops.object.shade_auto_smooth(angle=math.radians(40))
+
+
+def add_rod(r: wiring.Rod):
+    ob = cylinder((0, 0, 0), (0, 0, 0), r.radius, r.length, WIRING[r.material], 48)
+    ob.matrix_world = lying_on(r.axis, r.base) @ Matrix.Translation((0, 0, r.length / 2 * MM))
+
+
+def add_cable(c: wiring.Cable):
+    curve = bpy.data.curves.new(c.name, "CURVE")
+    curve.dimensions = "3D"
+    curve.bevel_depth = c.radius * MM
+    curve.bevel_resolution = 6
+    curve.use_fill_caps = True
+    points = wiring.smooth(c.points)
+    spline = curve.splines.new("POLY")
+    spline.points.add(len(points) - 1)
+    for point, p in zip(spline.points, points):
+        point.co = (*(v * MM for v in p), 1)
+    spline.use_smooth = True
+    curve.materials.append(WIRING[c.material])
+    scene.collection.objects.link(bpy.data.objects.new(c.name, curve))
+
+
+BUTTON_HEAD_PROFILE = [(2.85, 0.0), (2.85, 0.3), (2.4, 1.2), (1.5, 1.6), (0.0, 1.65)]  # ISO 7380 M3: (radius, height)
+
+
+def button_head_mesh():
+    bm = bmesh.new()
+    profile = [bm.verts.new((r * MM, 0, z * MM)) for r, z in BUTTON_HEAD_PROFILE]
+    edges = [bm.edges.new(pair) for pair in zip(profile, profile[1:])]
+    bmesh.ops.spin(bm, geom=profile + edges, axis=(0, 0, 1), cent=(0, 0, 0), angle=2 * math.pi, steps=32,
+                   use_merge=True)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("button head")
+    bm.to_mesh(me)
+    me.materials.append(BLACK_OXIDE)
+    return me
+
+
+def add_button_head(screw: wiring.ButtonHead, me):
+    ob = bpy.data.objects.new("button head", me)
+    scene.collection.objects.link(ob)
+    ob.matrix_world = lying_on(screw.axis, screw.base)
+    socket = cylinder((0, 0, 0), (0, 0, 0), M3_HEX_AF_MM / math.sqrt(3), 1.0, VOID, 6)
+    socket.matrix_world = lying_on(screw.axis, screw.base) @ Matrix.Translation((0, 0, 1.18 * MM))
+
+
+def add_reader_antenna():
+    """The antenna's loops printed on the NFC reader's front."""
+    x0, x1, z0, z1 = 222.0, 260.0, 225.5, 259.3
+    for i in range(4):
+        inset, r = 1.1 * i, 5.0
+        corners = [(x1 - inset, z1 - inset, 0), (x0 + inset, z1 - inset, 90), (x0 + inset, z0 + inset, 180),
+                   (x1 - inset, z0 + inset, 270)]
+        loop = []
+        for x, z, start in corners:
+            sx, sz = (1 if x > 240 else -1), (1 if z > 242 else -1)
+            loop += [(x - sx * r + r * math.cos(math.radians(start + a)), 125.12,
+                      z - sz * r + r * math.sin(math.radians(start + a))) for a in range(0, 91, 15)]
+        curve = bpy.data.curves.new("antenna", "CURVE")
+        curve.dimensions = "3D"
+        curve.bevel_depth = 0.2 * MM
+        spline = curve.splines.new("POLY")
+        spline.points.add(len(loop) - 1)
+        for point, p in zip(spline.points, loop):
+            point.co = (*(v * MM for v in p), 1)
+        spline.use_cyclic_u = True
+        curve.materials.append(WIRING["white plastic"])
+        scene.collection.objects.link(bpy.data.objects.new("antenna", curve))
+
+
+def add_wiring():
+    head = button_head_mesh()
+    for part in [*wiring.fittings(), *wiring.screws()]:
+        match part:
+            case wiring.Box():
+                add_box(part)
+            case wiring.Rod():
+                add_rod(part)
+            case wiring.ButtonHead():
+                add_button_head(part, head)
+    for cable in wiring.cables():
+        add_cable(cable)
+    add_reader_antenna()
+
+
+# ----------------------------------------------------------------------------- PinSim engraving
+COIN_PLATE_MM = (34.0, 38.0)  # on the PinSim's front, below the stick (from the user's photos)
+COIN_PLATE_CENTRE = (241.3, 32.0)  # X, Z
+
+
+def add_coin_engraving():
+    """The "25c, insert coin to play" plate engraved on the PinSim's front."""
+    y = -157.2 - 0.03
+    cx, cz = COIN_PLATE_CENTRE
+    w, h = COIN_PLATE_MM
+    line = 2.0
+
+    def bar(x, z, bw, bh):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=Vector((x, y, z)) * MM)
+        bpy.context.object.scale = (bw * MM, 0.05 * MM, bh * MM)
+        bpy.context.object.data.materials.append(CHAR)
+
+    def text(body, x, z, size, squeeze=1.0):
+        curve = bpy.data.curves.new("coin text", "FONT")
+        curve.body = body
+        curve.font = bpy.data.fonts.load("/usr/share/fonts/liberation/LiberationSans-Bold.ttf", check_existing=True)
+        curve.size = size * MM
+        curve.align_x = "CENTER"
+        curve.align_y = "CENTER"
+        curve.extrude = 0.02 * MM
+        curve.offset = 0.08 * MM  # engraving burns the strokes wider
+        curve.materials.append(CHAR)
+        ob = bpy.data.objects.new("coin text", curve)
+        scene.collection.objects.link(ob)
+        ob.location = Vector((x, y, z)) * MM
+        ob.rotation_euler = (math.radians(90), 0, 0)
+        ob.scale.x = squeeze
+
+    for dz in (-1, 1):
+        bar(cx, cz + dz * (h - line) / 2, w, line)
+    for dx in (-1, 1):
+        bar(cx + dx * (w - line) / 2, cz, line, h)
+    bar(cx - w / 2 + 7.6, cz, 2.4, h)  # beside the slot
+    middle = cx + 3.6
+    text("25", middle - 2.9, cz + 10.2, 23.0, 0.85)
+    text("¢", middle + 8.1, cz + 13.0, 12.5, 0.9)
+    bar(middle, cz + 3.0, 19.5, 0.5)
+    for body, dz in (("INSERT", -1.2), ("COIN TO", -7.0), ("PLAY", -12.8)):
+        text(body, middle, cz + dz, 7.8, 0.88)
+
+
 # ----------------------------------------------------------------------------- scene
+SHOTS = {  # azimuth (0 = from the front, -Y; positive toward +X), elevation, distance mm, target mm, lens mm
+    "front": (-28, 20, 1300, (241, -20, 112), 50),
+    "player": (0, 34, 1080, (241, -20, 118), 45),
+    "side": (-78, 14, 1350, (241, -10, 128), 60),
+    "inside": (150, 15, 1150, (241, 70, 130), 58),
+    "full": (-35, 24, 1250, (241, -10, 130), 50),
+    "full_left": (-70, 18, 1250, (241, 0, 130), 50),
+    "full_high": (25, 50, 1400, (241, -10, 120), 50),
+    "full_slot": (-20, 38, 620, (241, 100, 250), 60),
+    "full_io": (-10, 12, 330, (64, 6, 124), 60),
+    "full_stick": (-25, 40, 420, (241, -80, 90), 60),
+    "cart_front": (-30, 22, 620, (0, -10, 48), 85),
+    "cart_back": (150, 22, 620, (0, -10, 48), 85),
+}
+HIDDEN = {"inside": ("U7",)}  # name prefixes
 manifest = json.loads((MESH_DIR / "manifest.json").read_text())
-is_console = SHOT.startswith("full")
+is_console = not SHOT.startswith("cart")
 for e in manifest["meshes"]:
     path = MESH_DIR / e["file"]
     if not is_console:
@@ -384,7 +584,7 @@ for e in manifest["meshes"]:
             for x, y in manifest["cart_screws_xy"]:  # P16b's 4 screws, flush with the back (world Y 0, facing +Y)
                 countersunk_m3((x - CART_W_MM / 2, 0, y), (0, 1, 0))
         continue
-    if e["role"] == "cart_model":
+    if e["role"] == "cart_model" or e["name"].startswith(HIDDEN.get(SHOT, ("-",))):
         continue
     mat = CHAR if e["role"] == "mark" else material_for(e["name"])
     load(path, mat)
@@ -396,6 +596,8 @@ if is_console:
     add_cup_screws()
     add_front_io()
     add_lcd()
+    add_wiring()
+    add_coin_engraving()
 
 bpy.ops.mesh.primitive_plane_add(size=8, location=(0.24, 0, -0.0051 if is_console else 0))
 bpy.context.object.data.materials.append(principled("floor", (70, 72, 78), 0.35))
@@ -406,16 +608,6 @@ bg = world.node_tree.nodes["Background"]
 bg.inputs["Color"].default_value = (*srgb((150, 160, 180)), 1)
 bg.inputs["Strength"].default_value = 0.25
 
-SHOTS = {  # azimuth (0 = from the front, -Y; positive toward +X), elevation, distance mm, target mm, lens mm
-    "full": (-35, 24, 1250, (241, -10, 130), 50),
-    "full_left": (-70, 18, 1250, (241, 0, 130), 50),
-    "full_high": (25, 50, 1400, (241, -10, 120), 50),
-    "full_slot": (-20, 38, 620, (241, 100, 250), 60),
-    "full_io": (-10, 12, 330, (64, 6, 124), 60),
-    "full_stick": (-25, 40, 420, (241, -80, 90), 60),
-    "cart_front": (-30, 22, 620, (0, -10, 48), 85),
-    "cart_back": (150, 22, 620, (0, -10, 48), 85),
-}
 az, el, dist, target, lens = SHOTS[SHOT]
 target = Vector(target) * MM
 
@@ -440,6 +632,8 @@ light_dist = 2.0 if is_console else 0.6
 light("key", 420, 1.2, az - 55, 50, light_dist)
 light("fill", 110, 2.0, az + 70, 25, light_dist * 1.1)
 light("rim", 380, 0.8, az + 180, 35, light_dist * 0.9)
+if SHOT == "inside":  # into the open back
+    light("inside", 90, 0.9, az, 12, light_dist * 0.8)
 
 cam_data = bpy.data.cameras.new("cam")
 cam_data.lens = lens
