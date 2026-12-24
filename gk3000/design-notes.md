@@ -454,6 +454,18 @@ One mains inlet and one PSU feed everything; no internal power strip or separate
     the headphone jack's switch lugs and the amp, with the amp's G on its output side. With an ATX PSU the ground
     wires are thicker, so the noise may be lower, but the loop is the same (Molex ground and line-out ground both
     lead to the PSU). Also: ground the volume pot's metal body, power the amp with thick (20-22 AWG), twisted leads.
+  - **Speakers and amp (user, 2026-12-16, tentative):** larger speakers in an enclosure of our own, maybe with a passive
+    radiator, and a PAM8610-class amp fed straight from the 12 V (no buck converter). Its own ground-loop isolator, a
+    bigger, better one than GK2000's small 600:600 board: with speakers that reach the bass, the isolator must pass
+    it, and small transformers lose the low end and distort there at line level. Check the response and the maximum
+    level at 20-50 Hz before buying (a line-input transformer such as Jensen's JT-11P-1 is the high end). Cheaper
+    candidate (user, 2026-12-17): the generic "HT-MB-CPC HT-9696" board, two 1:1 600 ohm transformers in metal cans
+    with screw terminals (no published specs). First measure GK2000's small board (sweep from the PC through it):
+    if it is flat down to ~60 Hz, about as low as the GK3000 speakers will go, it is good enough.
+  - **Lessons from GK2000's speakers (measured 2026-12-16, isolator in):** the remaining hiss is the amp's own noise,
+    and the player sits close, so set the amp to its lowest gain and drive it at line level. GK2000's enclosed
+    3070 speakers give nothing below ~250 Hz and have two strong resonances (+14 dB at 860 Hz, +10 dB at 7.4 kHz),
+    cut by a PipeWire EQ (gk2000/software, "Audio"). Measure GK3000's speakers the same way once they are in the box.
 - **Power monitoring (user, 2026-12-14: wanted; ESP32-C3 SuperMini boards owned):** per-branch power for the screen
   and the speakers, published over MQTT so both the PC and Home Assistant get it.
   - Sensors: one **INA226 module per DC branch** on the PSU leads (screen driver or its USB-C PD module, amp; a third
@@ -560,6 +572,32 @@ GK3000 only; GK2000 keeps the PinSim as it is.
   - Check by mock-up: two kids side by side at the panel width, and where the trackball goes (it stays for
     mouse-driven PC games such as Tiny Glade).
 - Start/select (and a menu/hotkey button) stay away from the action buttons.
+- **Lesson from GK2000 (user, 2026-12-17): aim for a more natural layout.** On the PinSim the side flippers can't be
+  pressed without letting go of the stick or the face buttons, and fitting L/R into its 3 x 2 grid (L Y R over X A B,
+  on trial) is a compromise either way. So on GK3000 every button that games hold or press often sits under a finger at
+  rest: the diamond plus L/R (SNES, GBA and ES-DE's system switch use them a lot) within reach of the right hand's
+  fingers without moving the hand. The side buttons only take what is rarely pressed mid-action (L2/R2 for most
+  retro games, and the pinball flippers, where both hands are on the sides anyway). Try candidates on a 1:1 paper
+  template on the PinSim panel before modelling.
+- **Screen labels on the buttons (candidate, user idea 2026-12-17):** a tiny screen in each button showing the current
+  game's label (monochrome is enough), so per-game layouts (RetroArch remaps, Xbox vs SNES letters) always match
+  what's printed. Market check 2026-12-17: no arcade-size display button exists. NKK SmartSwitch/SmartDisplay (~15 mm
+  square, 64 x 32 / 36 x 24 LCD ~$50, 96 x 64 OLED ~$89 each) and RJS-SLC (16 mm square, 0.42" 72 x 40 OLED) are
+  small industrial keys without an arcade feel. Screens that fit a 24 mm cap: Waveshare 0.71" round IPS (160 x 160,
+  GC9D01, SPI, 18 x 18 visible, board 20 x 22), or 0.66" / 0.96" monochrome OLEDs. Electronics are easy (one Pico 2
+  drives 8-10 SPI screens with one CS each; the PC sends label sets on ES-DE's game-start event). The hard part is
+  a screen on a part that moves ~4 mm per press, millions of times:
+  1. screen rides in the plunger, its module board fixed in it, wired with **high-flex (drag-chain) cable** in a
+     loose U loop, clamped at both ends so that only the free cable bends, never the module's FPC or the solder
+     joints. Chain cable is rated for millions of cycles at ~10x its diameter; a 4 mm stroke over a 60-80 mm loop
+     strains it far less. An I2C OLED needs 4 wires, an SPI screen 7-8;
+  2. **screen fixed under a solid clear acrylic plunger**, microswitch pressed from the side: nothing moving is
+     wired. Unknowns: viewing angle and reflections off the rod's walls;
+  3. screen beside each button under a clear window (most robust, but the label is no longer on the button).
+  **First step:** prototype one button with option 1 and one with option 2 (0.71" round modules, Pico, a scrap of
+  chain cable, ~25 mm polished acrylic rod, printed housings; ~$30) and compare the image and the feel before
+  committing the panel to either. Not for GK2000 (30 mm PinSim holes, stock buttons: it keeps the
+  vinyl labels).
 
 ## 6e. Engraving art direction (reference, 2026-11-24)
 
