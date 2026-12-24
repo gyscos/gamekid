@@ -11,8 +11,9 @@ pub const ADDRESS: u8 = 0x5E;
 
 /// All readable registers: data (0-6) and factory settings (7-9).
 const ALL_REGISTERS_LEN: usize = 10;
-/// Data registers up to the last field bits (register 5).
-const DATA_LEN: usize = 6;
+/// Data registers up to the low temperature bits (register 6). The sensor starts the next measurement
+/// only when this last one is read too.
+const DATA_LEN: usize = 7;
 
 /// Write register 1 (MOD1): parity bit, completed so the 32 written bits have odd parity.
 const MOD1_PARITY: u8 = 0x80;
@@ -122,7 +123,7 @@ mod tests {
         registers
     }
 
-    /// Data registers 0-5 for a field and frame counter, with channel 0 (measurement complete).
+    /// Data registers 0-6 for a field and frame counter, with channel 0 (measurement complete).
     fn data(field: Field, frame: u8) -> Vec<u8> {
         data_with_channel(field, frame, 0)
     }
@@ -139,6 +140,7 @@ mod tests {
             0x40 | (frame << 2) | channel,
             x_low | (y_low >> 4),
             0x10 | (z_low >> 4),
+            0x55,
         ]
     }
 

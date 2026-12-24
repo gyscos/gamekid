@@ -40,7 +40,7 @@ per_install_files=(etc/fstab etc/kernel/cmdline)
 build_stage() {
     rm -rf "$stage"
     mkdir -p "$stage/usr/local/lib/gamekid" "$stage/usr/local/share/gamekid" "$stage/usr/share/plymouth/themes"
-    rsync -a --exclude=/home "$here/rootfs/" "$stage/"
+    rsync -a --exclude=/home --exclude=__pycache__ "$here/rootfs/" "$stage/"
     cp -r "$here/plymouth/gamekid" "$stage/usr/share/plymouth/themes/"
     gcc -shared -fPIC -O2 -Wall -o "$stage/usr/local/lib/gamekid/hide-content-type.so" \
         "$here/hide-content-type/hide-content-type.c" $(pkg-config --cflags libdrm)
@@ -89,7 +89,7 @@ apply() {  # changed paths, one per line
     remote+=("systemctl enable --quiet gamekid-pad.service gamekid-timekeeper.service gamekid-shutdown-splash.service backup.timer gamekid-update.timer gamekid-update-reboot.timer greetd.service systemd-journal-upload.service")
     grep -q '^etc/systemd/journald.conf.d/' <<<"$changed" && remote+=("systemctl restart systemd-journald")
     grep -q '^etc/systemd/journal-upload.conf.d/' <<<"$changed" && remote+=("systemctl restart systemd-journal-upload")
-    grep -qE '^usr/local/bin/gamekid-pad$|^etc/systemd/system/gamekid-pad' <<<"$changed" &&
+    grep -qE '^usr/local/bin/gamekid-pad$|^usr/local/lib/gamekid/gamekid_stick.py$|^etc/systemd/system/gamekid-pad' <<<"$changed" &&
         remote+=("systemctl restart gamekid-pad")
     grep -qE '^usr/local/bin/gamekid-timekeeper$|^usr/local/lib/gamekid/gamekid-lockscreen$|^etc/gamekid/players' <<<"$changed" &&
         remote+=("systemctl try-restart gamekid-timekeeper")
@@ -101,7 +101,7 @@ apply() {  # changed paths, one per line
         echo "+ $command"
         remote_rw "$command"
     done
-    if grep -qE '^(usr/local/bin/gamekid-(session|frontend|splash-cover)|usr/local/lib/gamekid/|etc/greetd/)' <<<"$changed"; then
+    if grep -qE '^(usr/local/bin/gamekid-(session|frontend|splash-cover)|usr/local/lib/gamekid/[^/]*\.so$|usr/local/lib/gamekid/(splash-overlay|gamekid-lockscreen)$|etc/greetd/)' <<<"$changed"; then
         echo "The kiosk session changed: it applies at the next reboot (or systemctl restart greetd, which also stops Steam)."
     fi
     if grep -q '^home/' <<<"$changed"; then

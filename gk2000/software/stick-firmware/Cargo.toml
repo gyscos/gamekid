@@ -1,6 +1,6 @@
 [package]
 name = "gamekid-stick"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "GameKid 2000 analog stick sensor: TLV493D field readings over USB HID (RP2350, RISC-V cores)"
 license = "MIT OR Apache-2.0"

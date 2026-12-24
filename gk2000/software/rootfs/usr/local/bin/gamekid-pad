@@ -6,6 +6,11 @@ reports generic joystick buttons. ES-DE, RetroArch, Steam and the games all know
 layout, so mapping once here replaces a button setup in each of them. The encoder is grabbed, so
 programs only see the virtual pad. Its Z axis is not wired and jitters, so it is dropped.
 
+The stick has the encoder's 4 switches, and an analog sensor on its own USB board (gamekid_stick.py).
+Games that can use an analog stick get the sensor's position (is_analog_game: Steam, GameCube,
+ScummVM). ES-DE and the 2D games keep the switches' clean directions, as does everything while the
+sensor doesn't work or isn't calibrated (gamekid-stick-calibrate).
+
 Holding Select + Start for QUIT_HOLD_S closes the running game (QUIT_COMMAND), so any game can be
 left without a keyboard or Guide button. A quick Select + Start still reaches the game, and quits
 RetroArch.
@@ -55,8 +60,9 @@ import pwd
 import select
 import socket
 import subprocess
+import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -64,6 +70,9 @@ from pathlib import Path
 import evdev
 from evdev import AbsInfo, UInput
 from evdev import ecodes as e
+
+sys.path.append("/usr/local/lib/gamekid")
+from gamekid_stick import CALIBRATION_FILE, CENTRE, AnalogStick, Calibration, Point
 
 ENCODER_VENDOR = 0x0079
 ENCODER_PRODUCT = 0x0006
@@ -152,7 +161,11 @@ SPLASH_BEFORE_SLEEP_S = 1.0  # the splash, faded in, before the screen goes off
 # HDMI output comes back, so the splash is seen for ~3.5 s.
 WAKE_SPLASH_S = 6.5
 SCREENSAVER_DISMISS_KEY = e.KEY_LEFTSHIFT  # unmapped in ES-DE, harmless if a game has focus
-GAME_SCOPES = ("gamekid-game.scope", "app-steam-app*.scope")  # as in gamekid-timekeeper
+GAME_SCOPE = "gamekid-game.scope"  # ES-DE's game
+STEAM_GAME_SCOPES = "app-steam-app*.scope"
+GAME_SCOPES = (GAME_SCOPE, STEAM_GAME_SCOPES)  # as in gamekid-timekeeper
+ANALOG_CORE = b"dolphin_libretro"  # in RetroArch's command line
+STICK_SOURCE_RECHECK_S = 1.0  # looking for the running game takes a few ms
 
 logger = logging.getLogger("gamekid-pad")
 
@@ -166,6 +179,31 @@ def is_scummvm_running() -> bool:
                 if comm.read().strip() in SCUMMVM_PROCESSES:
                     return True
         except OSError:  # the process ended while scanning
+            continue
+    return False
+
+
+def scope_processes(app_slice: Path, pattern: str) -> Iterator[Path]:
+    """The /proc folders of the processes in the kiosk user's scopes that match."""
+    for scope in app_slice.glob(pattern):
+        try:
+            pids = (scope / "cgroup.procs").read_text().split()
+        except OSError:  # the game just ended
+            continue
+        yield from (Path("/proc") / pid for pid in pids)
+
+
+def is_analog_game(app_slice: Path) -> bool:
+    """Whether a game runs that can use an analog stick."""
+    if any(scope_processes(app_slice, STEAM_GAME_SCOPES)):
+        return True
+    for process in scope_processes(app_slice, GAME_SCOPE):
+        try:
+            if ANALOG_CORE in (process / "cmdline").read_bytes():
+                return True
+            if (process / "comm").read_text().strip() in SCUMMVM_PROCESSES:
+                return True
+        except OSError:  # the process ended
             continue
     return False
 
@@ -299,14 +337,7 @@ class ScreenSleep:
         return True
 
     def is_game_running(self) -> bool:
-        for pattern in GAME_SCOPES:
-            for scope in self.app_slice.glob(pattern):
-                try:
-                    if (scope / "cgroup.procs").read_text().strip():
-                        return True
-                except FileNotFoundError:  # the game just ended
-                    continue
-        return False
+        return any(any(scope_processes(self.app_slice, pattern)) for pattern in GAME_SCOPES)
 
 
 def is_control(event: evdev.InputEvent) -> bool:
@@ -332,11 +363,96 @@ def find_encoder() -> evdev.InputDevice | None:
     return None
 
 
-def stick_value(encoder_value: int) -> int:
-    """Scales an encoder axis value (0..255, centre 127) to the Xbox stick range."""
-    if encoder_value == ENCODER_AXIS_MAX // 2:
-        return 0
-    return STICK_MIN + (STICK_MAX - STICK_MIN) * encoder_value // ENCODER_AXIS_MAX
+def switch_value(encoder_value: int) -> int:
+    """An encoder axis value (0, 127 or 255) as -1, 0 or 1."""
+    centre = ENCODER_AXIS_MAX // 2
+    return (encoder_value > centre) - (encoder_value < centre)
+
+
+def stick_value(value: float) -> int:
+    """Scales -1..1 to the Xbox stick range."""
+    return round(value * (STICK_MAX if value > 0 else -STICK_MIN))
+
+
+class StickSource(enum.Enum):
+    SWITCHES = enum.auto()
+    SENSOR = enum.auto()
+
+
+class LeftStick:
+    """The virtual pad's left stick, from the encoder's switches or the analog sensor. The source is
+    chosen each time that the stick leaves its centre."""
+
+    def __init__(self, pad: UInput, analog: AnalogStick | None, is_analog_wanted: Callable[[], bool]) -> None:
+        self.pad = pad
+        self.analog = analog
+        self.is_analog_wanted = is_analog_wanted
+        self.switches = CENTRE
+        self.source = StickSource.SWITCHES
+        self.is_source_chosen = False  # for this push
+        self.next_source_check = 0.0
+        self.written = {axis: 0 for axis in STICK.values()}
+        self.is_blocked = False  # after a release, until the stick is let go
+
+    def fds(self) -> list[int]:
+        return self.analog.fds() if self.analog else []
+
+    def timeout_s(self) -> float | None:
+        return self.analog.timeout_s() if self.analog else None
+
+    def set_switch(self, encoder_axis: int, encoder_value: int) -> None:
+        value = switch_value(encoder_value)
+        self.switches = self.switches._replace(**{"x" if encoder_axis == e.ABS_X else "y": value})
+
+    def position(self, source: StickSource) -> Point:
+        """The stick as a source sees it: the switches when the sensor doesn't work."""
+        output = self.analog.output() if self.analog and source == StickSource.SENSOR else None
+        return self.switches if output is None else output
+
+    def update(self) -> bool:
+        """Writes the stick's position to the pad if it changed. Returns whether it is pushed."""
+        if self.is_blocked:
+            if self.switches != CENTRE or self.position(self.source) != CENTRE:
+                return False
+            self.is_blocked = False
+        if all(self.position(source) == CENTRE for source in StickSource):
+            self.is_source_chosen = False
+        elif not self.is_source_chosen or self.position(self.source) == CENTRE:
+            self.choose_source()
+        position = self.position(self.source)
+        self.write(position)
+        return position != CENTRE
+
+    def choose_source(self) -> None:
+        now = time.monotonic()
+        if now >= self.next_source_check:
+            self.next_source_check = now + STICK_SOURCE_RECHECK_S
+            self.source = StickSource.SENSOR if self.is_analog_wanted() else StickSource.SWITCHES
+        self.is_source_chosen = True
+
+    def release(self) -> None:
+        """Centres the pad's stick until the player lets go of the real one."""
+        self.is_blocked = True
+        self.write(CENTRE)
+
+    def write(self, position: Point) -> None:
+        values = {e.ABS_X: stick_value(position.x), e.ABS_Y: stick_value(position.y)}
+        if values == self.written:
+            return
+        self.written = values
+        for axis, value in values.items():
+            self.pad.write(e.EV_ABS, axis, value)
+        self.pad.syn()
+
+
+def load_analog_stick() -> AnalogStick | None:
+    try:
+        return AnalogStick(Calibration.load(CALIBRATION_FILE))
+    except FileNotFoundError:
+        logger.info("No %s: the stick uses its switches", CALIBRATION_FILE)
+    except (OSError, TypeError, ValueError):
+        logger.exception("Couldn't read %s: the stick uses its switches", CALIBRATION_FILE)
+    return None
 
 
 @dataclass(frozen=True)
@@ -472,11 +588,12 @@ class Timekeeper:
             self.send("key other down")
 
 
-def release_all(pad: UInput, keyboard: UInput, diverted: set[int]) -> None:
+def release_all(pad: UInput, stick: LeftStick, keyboard: UInput, diverted: set[int]) -> None:
     """Lets go of every button, trigger and stick direction, so none stays held during a lock."""
+    stick.release()
     for button in BUTTONS.values():
         pad.write(e.EV_KEY, button, 0)
-    for axis in [*TRIGGERS.values(), *STICK.values()]:
+    for axis in TRIGGERS.values():
         pad.write(e.EV_ABS, axis, 0)
     pad.syn()
     for code in diverted & SCUMMVM_KEYS.keys():
@@ -537,22 +654,27 @@ def is_diverted(code: int, value: int, pad: UInput, keyboard: UInput, diverted: 
 
 
 def forward(
-    encoder: evdev.InputDevice, pad: UInput, keyboard: UInput, timekeeper: Timekeeper, screen: ScreenSleep,
+    encoder: evdev.InputDevice, analog: AnalogStick | None, pad: UInput, keyboard: UInput,
+    timekeeper: Timekeeper, screen: ScreenSleep,
 ) -> None:
     """Translates the encoder's events to the pad and keyboard, or to the timekeeper while it has the
     console locked, until the encoder disappears (raises OSError)."""
     combo_hold = ComboHold(combos(pad))
     diverted: set[int] = set()
+    stick = LeftStick(pad, analog, partial(is_analog_game, screen.app_slice))
     is_swallowing = False  # input while the screen wasn't awake, up to its release
     while True:
         timekeeper.connect_if_due()
-        readable, _, _ = select.select([encoder.fd, *timekeeper.fds()], [], [],
-                                       min_timeout(combo_hold.timeout_s(), timekeeper.retry_in_s(), screen.timeout_s()))
+        readable, _, _ = select.select([encoder.fd, *timekeeper.fds(), *stick.fds()], [], [],
+                                       min_timeout(combo_hold.timeout_s(), timekeeper.retry_in_s(),
+                                                   screen.timeout_s(), stick.timeout_s()))
+        if stick.analog:
+            stick.analog.poll()
         if timekeeper.connection and timekeeper.connection.fileno() in readable:
             was_locked = timekeeper.is_locked
             timekeeper.read()
             if timekeeper.is_locked and not was_locked:
-                release_all(pad, keyboard, diverted)
+                release_all(pad, stick, keyboard, diverted)
                 combo_hold = ComboHold(combos(pad))
             if timekeeper.is_wake_requested:
                 timekeeper.is_wake_requested = False
@@ -561,11 +683,19 @@ def forward(
         timekeeper.report_screen(screen.is_accepting_input())
         if is_swallowing and screen.is_accepting_input() and not is_any_control_held(encoder):
             is_swallowing = False
-        if encoder.fd not in readable:
+        events = list(encoder.read()) if encoder.fd in readable else []
+        for event in events:
+            if event.type == e.EV_ABS and event.code in STICK:
+                stick.set_switch(event.code, event.value)
+        if is_swallowing or timekeeper.is_locked or not screen.is_accepting_input():
+            stick.release()
+        elif stick.update():
+            screen.note_input()
+            timekeeper.report_activity()
+        if not events:
             if combo_hold.timeout_s() == 0:
                 combo_hold.fire()
             continue
-        events = list(encoder.read())
         is_input = any(is_control(event) for event in events)
         if is_input:
             screen.note_input()
@@ -592,22 +722,23 @@ def forward(
                 combo_hold.update(button, is_pressed=event.value != 0)
             elif event.type == e.EV_KEY and event.code in TRIGGERS and event.value != 2:  # 2: autorepeat
                 pad.write(e.EV_ABS, TRIGGERS[event.code], TRIGGER_MAX if event.value == 1 else 0)
-            elif event.type == e.EV_ABS and event.code in STICK:
-                pad.write(e.EV_ABS, STICK[event.code], stick_value(event.value))
 
 
 def serve(encoder: evdev.InputDevice) -> None:
     """Presents the encoder as a virtual pad for as long as it stays plugged in."""
     # The keyboard declares every key (UInput's default), so that it is classified as a keyboard.
     with UInput(XBOX360_CAPABILITIES, **XBOX360_IDS) as pad, UInput(name=KEYBOARD_NAME) as keyboard:
+        analog = load_analog_stick()
         encoder.grab()
         logger.info("Forwarding %s to %s and %s", encoder.path, pad.device.path, keyboard.device.path)
         try:
-            forward(encoder, pad, keyboard, Timekeeper(), ScreenSleep(keyboard))
+            forward(encoder, analog, pad, keyboard, Timekeeper(), ScreenSleep(keyboard))
         except OSError:
             logger.info("Encoder %s disappeared", encoder.path)
         finally:
             encoder.close()
+            if analog:
+                analog.close()
 
 
 def main() -> None:

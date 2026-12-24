@@ -20,7 +20,7 @@ The board's USB-C goes to a Beelink USB port, which also powers it.
 ## USB protocol
 
 - VID:PID `1209:0001` (pid.codes test IDs, for private devices). `bcdDevice` is the crate version
-  (0.1.0 is `0x0010`), so the host can tell which firmware runs.
+  (0.1.1 is `0x0011`), so the host can tell which firmware runs.
 - A vendor-defined HID device (usage page `0xFF00`): the kernel makes a `/dev/hidraw*` node but no
   joystick or event device, so games and Steam never see it.
 - Input report, 8 bytes every 10 ms:
@@ -69,13 +69,15 @@ only be tested on the board.
 
 A watchdog (200 ms) resets the board if the main loop stalls, e.g. on a hung I2C bus.
 
+## On the console
+
+`gamekid-pad` reads the reports through `rootfs/usr/local/lib/gamekid/gamekid_stick.py`: the field becomes
+a position, and the centre is learned at each rest, because the stick doesn't come back to one place. After
+the sensor or the magnet was mounted or moved, run `gamekid-stick-calibrate` on the console. The tests in
+`tests/test_stick.py` replay fields recorded from the real stick.
+
 ## Not done yet
 
-- `gamekid-pad`: read the hidraw reports, calibrate (centre, range, dead zone, circle), map to the
-  left stick; a udev rule to give it access to the hidraw node.
 - `gamekid-stick-flash` on gk2000: compare `bcdDevice` with the shipped firmware and flash when they
   differ, while no game runs.
 - A/B firmware slots with "try before you buy", so a bad image rolls back by itself.
-- Untested on hardware: the boards and the sensor have not arrived. Bring-up order: the board alone
-  (enumerates, reports "no sensor", reflashes through `BOOTSEL\0`), then the sensor on the bench
-  with a magnet, then in the stick to record the calibration range.

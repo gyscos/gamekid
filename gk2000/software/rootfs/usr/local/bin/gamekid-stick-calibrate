@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Calibrates the PinSim's analog stick, after the sensor or its magnet was mounted or moved.
+
+Usage: gamekid-stick-calibrate [SECONDS]   (as root; default: 20)
+
+Run the stick slowly along the edge of its gate for the whole time, at least two full circles. The
+sensor's readings give the circle, the stick's switches give the directions. The result goes to
+/var/lib/gamekid/stick.json, and gamekid-pad restarts to use it (which drops the pad for a moment: not
+during a game).
+"""
+
+import select
+import subprocess
+import sys
+import time
+
+import evdev
+from evdev import ecodes as e
+
+sys.path.append("/usr/local/lib/gamekid")
+from gamekid_stick import CALIBRATION_FILE, Calibration, CalibrationError, DirectedField, Point, StickBoard
+
+DEFAULT_DURATION_S = 20.0
+ENCODER_IDS = (0x0079, 0x0006)
+ENCODER_CENTRE = 127
+
+
+def open_encoder() -> evdev.InputDevice:
+    for path in evdev.list_devices():
+        device = evdev.InputDevice(path)
+        if (device.info.vendor, device.info.product) == ENCODER_IDS:
+            return device
+        device.close()
+    sys.exit("The PinSim's encoder isn't plugged in")
+
+
+def switch_direction(encoder: evdev.InputDevice) -> Point:
+    """Where the switches say the stick is pushed. Works while gamekid-pad has the encoder grabbed."""
+    values = [encoder.absinfo(axis).value - ENCODER_CENTRE for axis in (e.ABS_X, e.ABS_Y)]
+    return Point(*((value > 0) - (value < 0) for value in values))
+
+
+def record(board: StickBoard, encoder: evdev.InputDevice, duration_s: float) -> list[DirectedField]:
+    samples = []
+    end = time.monotonic() + duration_s
+    while (remaining_s := end - time.monotonic()) > 0:
+        select.select([board.fd], [], [], remaining_s)
+        direction = switch_direction(encoder)
+        samples += [DirectedField(field, direction) for field in board.fields() if field]
+    return samples
+
+
+def main() -> None:
+    duration_s = float(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_DURATION_S
+    encoder = open_encoder()
+    try:
+        board = StickBoard()
+    except OSError as error:
+        sys.exit(f"Can't read the stick sensor's board: {error}")
+    print(f"Run the stick along the edge of its gate, slowly, for {duration_s:.0f} seconds...", flush=True)
+    samples = record(board, encoder, duration_s)
+    try:
+        calibration = Calibration.fit(samples)
+    except CalibrationError as error:
+        sys.exit(f"Not calibrated ({len(samples)} samples): {error}")
+    calibration.save(CALIBRATION_FILE)
+    print(f"Calibrated from {len(samples)} samples: {calibration}")
+    subprocess.run(["systemctl", "restart", "gamekid-pad"], check=True)
+
+
+if __name__ == "__main__":
+    main()

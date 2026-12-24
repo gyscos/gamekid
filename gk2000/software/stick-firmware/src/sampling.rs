@@ -122,17 +122,18 @@ mod tests {
                 frame << 2,
                 x_low | (y_low >> 4),
                 z_low >> 4,
+                0,
             ],
         )
     }
 
     /// A read while a measurement is still running (channel 1).
     fn read_busy() -> Transaction {
-        Transaction::read(ADDRESS, vec![0, 0, 0, 0x01, 0, 0])
+        Transaction::read(ADDRESS, vec![0, 0, 0, 0x01, 0, 0, 0])
     }
 
     fn read_failing() -> Transaction {
-        Transaction::read(ADDRESS, vec![0; 6]).with_error(ErrorKind::Other)
+        Transaction::read(ADDRESS, vec![0; 7]).with_error(ErrorKind::Other)
     }
 
     /// Samples every 10 ms from `start_ms`, one sample per expected status.
