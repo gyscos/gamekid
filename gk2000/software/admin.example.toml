@@ -1,0 +1,10 @@
+# Where gamekid-timekeeper finds the gamekid-admin service (admin/PROTOCOL.md).
+#
+# Template: install as /etc/gamekid/admin.toml on the console, owned by root, mode 600 (it holds
+# the console's token: never commit the real one). Without it, the console runs on its cached
+# configuration (open to everyone if it never received one) and keeps its play log for later.
+#
+# With an https:// URL, the service's certificate must be trusted by the console's system store.
+
+url = "http://truenas.local:30470"
+token = "the token created for this console on the service's admin page"

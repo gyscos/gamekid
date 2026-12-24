@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Report{% endblock %}
+{% block content %}
+<h1>Week {{ title }}</h1>
+<p class="muted">Made {{ generated }}{% if let Some(amended) = amended %}; amended {{ amended }} with play that arrived late{% endif %}.</p>
+{% for note in notes %}<p class="flash error">{{ note }}</p>{% endfor %}
+{% for player in players %}
+<h2>{{ player.name }}: {{ player.total }}</h2>
+{% if !player.games.is_empty() %}
+<table>{% for game in player.games %}<tr><td>{{ game.name }}</td><td>{{ game.played }}</td></tr>{% endfor %}</table>
+{% endif %}
+{% for day in player.days %}
+<h3>{{ day.label }} <span class="muted">{{ day.played }}</span></h3>
+<table>{% for session in day.sessions %}<tr><td>{{ session.start }}–{{ session.end }}</td><td>{{ session.played }}</td><td>{{ session.games }}</td></tr>{% endfor %}</table>
+{% endfor %}
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,29 @@
+[package]
+name = "gamekid-timekeeper"
+version = "0.1.0"
+description = "The GameKid console's play-time limits: NFC cartridges, lock screen, play segments, sync with gamekid-admin"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gamekid-core.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log = "0.4"
+nix = { version = "0.31", features = ["term", "user"] }
+rusqlite = { version = "0.38", features = ["bundled"] }
+sea-query = { version = "1", default-features = false, features = ["backend-sqlite", "derive"] }
+sea-query-rusqlite = "0.8"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "macros", "net", "time", "signal", "sync", "io-util"] }
+toml = "1"
+ureq = { version = "3", features = ["json", "platform-verifier"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+[Unit]
+Description=Fade to the boot splash before shutting down
+After=systemd-logind.service
+
+[Service]
+ExecStart=/usr/local/bin/gamekid-shutdown-splash
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

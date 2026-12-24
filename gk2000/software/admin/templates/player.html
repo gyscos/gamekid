@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{% if id.is_some() %}{{ name }}{% else %}New player{% endif %}{% endblock %}
+{% block content %}
+{% if let Some(id) = id %}
+<h1><span class="swatch" style="background: {{ colour }}"></span>{{ name }}</h1>
+<p>Today: <strong>{{ today }}</strong> · {{ standing }}</p>
+<form method="post" action="/players/{{ id }}/reset" class="inline">
+  <input type="hidden" name="csrf" value="{{ layout.csrf }}">
+  <button class="secondary">Reset the day (forgive earlier play)</button>
+</form>
+<h2>Settings</h2>
+<form method="post" action="/players/{{ id }}" class="card">
+{% else %}
+<h1>New player</h1>
+<form method="post" action="/players" class="card">
+{% endif %}
+  <input type="hidden" name="csrf" value="{{ layout.csrf }}">
+  <label for="name">Name</label>
+  <input id="name" name="name" value="{{ name }}" required>
+  <label for="colour">Colour</label>
+  <input id="colour" name="colour" type="color" value="{{ colour }}">
+  <label><input type="checkbox" name="unlimited" {% if is_unlimited %}checked{% endif %}> Unlimited (no caps)</label>
+  <div class="row">
+    <div><label for="session_min">Session (min)</label><input id="session_min" name="session_min" type="number" min="1" max="1440" value="{{ session_min }}"></div>
+    <div><label for="daily_min">Per day (min)</label><input id="daily_min" name="daily_min" type="number" min="1" max="1440" value="{{ daily_min }}"></div>
+    <div><label for="wait_min">Wait (min)</label><input id="wait_min" name="wait_min" type="number" min="1" max="1440" value="{{ wait_min }}"></div>
+  </div>
+  <p class="muted">Caps are ignored for an unlimited player. A break of at least the wait starts a new session.</p>
+  {% if id.is_none() %}
+  <fieldset>
+    <legend>Cartridge</legend>
+    {% for card in unknown %}
+    <label><input type="radio" name="cartridge" value="seen:{{ card.uid }}" {% if checked_cartridge == format!("seen:{}", card.uid) %}checked{% endif %}>
+      Unknown cartridge <code>{{ card.uid }}</code> <span class="muted">seen {{ card.ago }} on {{ card.console }}</span></label>
+    {% endfor %}
+    <label><input type="radio" name="cartridge" value="next" {% if checked_cartridge == "next" %}checked{% endif %}>
+      The next new cartridge that a console reads</label>
+    <label><input type="radio" name="cartridge" value="typed" {% if checked_cartridge == "typed" %}checked{% endif %}>
+      This UID: <input name="typed_uid" aria-label="Cartridge UID" placeholder="04a1b2c3d4e5f6" value="{{ typed_uid }}"></label>
+    <label><input type="radio" name="cartridge" value="later"> No cartridge for now</label>
+  </fieldset>
+  {% endif %}
+  <p><button>Save</button></p>
+</form>
+
+{% if let Some(id) = id %}
+<h2>Cartridges</h2>
+{% for uid in cartridges %}
+<div class="card row">
+  <code>{{ uid }}</code>
+  <form method="post" action="/cartridges/unassign" class="inline">
+    <input type="hidden" name="csrf" value="{{ layout.csrf }}"><input type="hidden" name="uid" value="{{ uid }}">
+    <input type="hidden" name="back" value="/players/{{ id }}">
+    <button class="secondary">Take away</button>
+  </form>
+</div>
+{% else %}
+<p class="warn">No cartridge: this player can't unlock a console.</p>
+{% endfor %}
+{% for card in unknown %}
+<form method="post" action="/cartridges/assign" class="card row">
+  <input type="hidden" name="csrf" value="{{ layout.csrf }}"><input type="hidden" name="uid" value="{{ card.uid }}">
+  <input type="hidden" name="player_id" value="{{ id }}"><input type="hidden" name="back" value="/players/{{ id }}">
+  <span>Unknown cartridge <code>{{ card.uid }}</code> <span class="muted">seen {{ card.ago }} on {{ card.console }}</span></span>
+  <button>Give it to {{ name }}</button>
+</form>
+{% endfor %}
+{% if is_waiting %}
+<div class="card row">
+  <span>Waiting for the next new cartridge that a console reads: <a href="/players/{{ id }}/wait">see the wait</a></span>
+</div>
+{% else %}
+<form method="post" action="/players/{{ id }}/wait" class="card row">
+  <input type="hidden" name="csrf" value="{{ layout.csrf }}">
+  <span>Give {{ name }} the next new cartridge that a console reads</span>
+  <button>Wait for it</button>
+</form>
+{% endif %}
+<form method="post" action="/cartridges/assign" class="card row">
+  <input type="hidden" name="csrf" value="{{ layout.csrf }}">
+  <input type="hidden" name="player_id" value="{{ id }}"><input type="hidden" name="back" value="/players/{{ id }}">
+  <div><label for="uid">Cartridge UID</label><input id="uid" name="uid" required placeholder="04a1b2c3d4e5f6"></div>
+  <button>Add</button>
+</form>
+
+<h2>Recent play</h2>
+{% include "history_days.html" %}
+
+<h2>Remove</h2>
+<form method="post" action="/players/{{ id }}/remove" class="card">
+  <input type="hidden" name="csrf" value="{{ layout.csrf }}">
+  <p class="muted">Removes {{ name }} from the consoles (their play stays in the history and reports) and frees their cartridges.</p>
+  {% if is_last_player %}<p class="warn">{{ name }} is the last player: once removed, the consoles are open to everyone, with no time limits and no play recorded.</p>{% endif %}
+  <label><input type="checkbox" required> I want to remove {{ name }}</label>
+  <button class="danger">Remove</button>
+</form>
+{% endif %}
+{% endblock %}

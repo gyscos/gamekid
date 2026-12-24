@@ -1,0 +1,70 @@
+# The systems whose games the parents can enable (gamekid-timekeeper lists them in the catalog, and
+# builds ES-DE's list from the enabled ones).
+#   name        shown to the parents
+#   emulator    the <command label> of ES-DE's es_systems.xml that runs the games, if it isn't name
+#   thumbnails  the libretro-thumbnails repository with their artwork
+#   extensions  the files that are games
+#   folders     where they are, under /games/library (subfolders too)
+# A disc that a .m3u lists is not a game of its own. A folder that is not here is left out (BIOS files,
+# systems without an emulator).
+# Two systems can have a game with the same file name. The first system here then keeps the name in
+# ES-DE's folder, and the game of the other one gets its system's name added. RetroArch names the
+# saves after that file: don't change the order.
+
+[[system]]
+name = "SNES"
+thumbnails = "Nintendo_-_Super_Nintendo_Entertainment_System"
+extensions = ["zip"]
+folders = ["Nintendo - SNES"]
+
+[[system]]
+name = "Game Boy Advance"
+thumbnails = "Nintendo_-_Game_Boy_Advance"
+extensions = ["zip"]
+folders = ["Nintendo - Game Boy Advance"]
+
+[[system]]
+name = "Nintendo DS"
+thumbnails = "Nintendo_-_Nintendo_DS"
+extensions = ["zip", "nds"]
+folders = ["Nintendo - DS"]
+
+[[system]]
+name = "GameCube"
+thumbnails = "Nintendo_-_GameCube"
+extensions = ["rvz", "m3u"]
+folders = ["Nintendo - GameCube (A-M)", "Nintendo - GameCube (N-Z)"]
+
+[[system]]
+name = "Mega Drive"
+thumbnails = "Sega_-_Mega_Drive_-_Genesis"
+extensions = ["zip"]
+folders = ["Sega - Genesis", "Sega - Genesis (Update 1)"]
+
+[[system]]
+name = "Sega CD"
+emulator = "Mega Drive"
+thumbnails = "Sega_-_Mega-CD_-_Sega_CD"
+extensions = ["chd", "m3u"]
+folders = ["Sega - Sega CD"]
+
+[[system]]
+name = "PlayStation"
+thumbnails = "Sony_-_PlayStation"
+extensions = ["chd", "m3u"]
+folders = ["Sony - PS1 (A-L)", "Sony - PS1 (L-Z)", "Sony - PS1 (Update 1)"]
+
+# ScummVM's games come from ~gamekid/.config/scummvm/scummvm.ini. For each, optionally:
+#   target          its section there
+#   title           shown in place of its description there
+#   artwork_app_id  the Steam app whose artwork to use
+
+[[scummvm]]
+target = "freddi-win"
+title = "Freddi Fish and the Case of the Missing Kelp Seeds"
+artwork_app_id = 283940
+
+[[scummvm]]
+target = "freddi-win-fr"
+title = "Marine Malice et le mystère des graines d'algues"
+artwork_app_id = 283940

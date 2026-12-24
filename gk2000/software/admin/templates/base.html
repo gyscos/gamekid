@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+{% include "style.html" %}
+<title>{% block title %}GameKid{% endblock %} · GameKid</title>
+{% block head %}{% endblock %}
+</head>
+<body>
+<nav>
+  <a href="/">Players</a>
+  <a href="/history">History</a>
+  <a href="/reports">Reports</a>
+  <a href="/consoles">Consoles</a>
+  <a href="/settings">Settings</a>
+  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ layout.csrf }}"><button class="secondary">Log out</button></form>
+</nav>
+{% if let Some(error) = layout.error %}<p class="flash error">{{ error }}</p>{% endif %}
+{% if let Some(notice) = layout.notice %}<p class="flash notice">{{ notice }}</p>{% endif %}
+{% block content %}{% endblock %}
+</body>
+</html>

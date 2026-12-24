@@ -2,14 +2,44 @@
 # Runs inside gamescope: gives the user manager gamescope's display, starts Steam hidden
 # at low priority (for Steam games and their updates), then runs ES-DE, restarting it
 # whenever it exits (so game list changes don't restart gamescope and Steam).
-# Each ES-DE start is covered by the boot splash until ES-DE has drawn its first frame
-# (gamekid-splash-cover).
+# Before each ES-DE start, gamekid-link-roms gives it the current player's games. The boot splash
+# covers the start until ES-DE has drawn its first frame (gamekid-splash-cover), unless the lock
+# screen is up: the splash would come over it.
+# gamekid-timekeeper learns from "ready" (below) which list ES-DE shows.
 unset LD_PRELOAD
+wanted=/var/lib/gamekid/menu/wanted     # the list that gamekid-timekeeper wants
+lock_screen=/run/gamekid/lock-screen-up # exists while the lock screen is up
+state=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gamekid-menu
+shown=$state/shown # the list that ES-DE started with, written by gamekid-link-roms
+ready=$state/ready # the same, once ES-DE has drawn it
+es_de_log=$HOME/ES-DE/logs/es_log.txt
+ready_line="Application startup time"
+# Leaves ES-DE time to load the visible cover art before the grid is uncovered.
+settle_s=0.5
+
+# Writes "ready" once ES-DE has drawn its first frame. ES-DE only flushes its log after the first
+# frame of its main loop, so the "Application startup time" line appearing in the log file marks
+# that point. ES-DE renames the previous run's log to es_log.txt.bak on start, so only a log file
+# with another inode than the previous one ($1) counts.
+announce_ready() {
+    local previous_log_inode=$1 log_inode
+    while sleep 0.1; do
+        log_inode=$(stat -c %i "$es_de_log" 2>/dev/null)
+        [[ -n $log_inode && $log_inode != "$previous_log_inode" ]] && grep -qs "$ready_line" "$es_de_log" && break
+    done
+    sleep "$settle_s"
+    cat "$shown" >"$ready.new"
+    mv "$ready.new" "$ready"
+}
+
+mkdir -p "$state"
+rm -f "$shown" "$ready"
 systemctl --user import-environment DISPLAY WAYLAND_DISPLAY XDG_SESSION_TYPE GAMESCOPE_WAYLAND_DISPLAY
 systemctl --user start --no-block gamekid-steam.service
 # The ScummVM VM's boot snapshot, read into the page cache now, makes its first game start fast.
 ionice -c idle /usr/local/bin/gamekid-scummvm-vm warm &
-# A game that gamekid-update closed (and saved) for a night reboot starts again first.
+# A game that gamekid-update closed (and saved) for a night reboot starts again first: its file is
+# still in ES-DE's folder, which changes only below.
 resume=$HOME/.local/state/gamekid/resume-game
 if [[ -s $resume ]]; then
     mapfile -d '' -t game <"$resume"
@@ -17,7 +47,18 @@ if [[ -s $resume ]]; then
     /usr/local/bin/gamekid-game-run "${game[@]}"
 fi
 while true; do
-    /usr/local/bin/gamekid-splash-cover "$HOME/ES-DE/logs/es_log.txt"
+    rm -f "$ready"
+    [[ -e $lock_screen ]] || /usr/local/bin/gamekid-splash-cover
+    /usr/local/bin/gamekid-link-roms
+    link_status=$?
+    # Read before the "&": a background job could read it after ES-DE has made its new log.
+    previous_log_inode=$(stat -c %i "$es_de_log" 2>/dev/null)
+    announce_ready "$previous_log_inode" &
+    announcer=$!
     es-de --no-splash
-    sleep 1
+    kill "$announcer" 2>/dev/null
+    # No pause when ES-DE stopped for another list.
+    if ((link_status != 0)) || [[ ! -e $wanted ]] || cmp -s "$wanted" "$shown"; then
+        sleep 1
+    fi
 done

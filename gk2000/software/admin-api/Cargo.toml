@@ -1,0 +1,19 @@
+[package]
+name = "gamekid-admin-api"
+version = "0.1.0"
+description = "The JSON types of gamekid-admin's parents' API, and the display rules that its front ends share"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gamekid-core.workspace = true
+jiff = { workspace = true, features = ["serde"] }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

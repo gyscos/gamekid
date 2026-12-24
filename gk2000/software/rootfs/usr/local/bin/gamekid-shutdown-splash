@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Fades the boot splash in over the kiosk when the GameKid shuts down or reboots.
+
+Holds a logind delay lock on shutdown. When logind announces a shutdown, shows the splash
+(splash-overlay, a gamescope external overlay) and releases the lock once the splash has faded in,
+so the last picture is the splash rather than ES-DE or a game being killed. The splash runs as its
+own unit, outside the shutdown's ordering, so it stays up until gamescope stops; Plymouth then
+shows the same splash.
+"""
+
+import logging
+import os
+import signal
+import subprocess
+import sys
+import time
+
+KIOSK_USER = "gamekid"
+SPLASH_OVERLAY = "/usr/local/lib/gamekid/splash-overlay"
+SPLASH_IMAGE = "/usr/local/share/gamekid/splash.ppm"  # the boot splash, as gamekid-splash-cover
+SPLASH_UNIT = "gamekid-shutdown-splash-overlay"
+# splash-overlay's FADE_MS, plus time to map and draw it. logind waits at most 5 s
+# (InhibitDelayMaxSec) for the lock.
+SPLASH_FADE_IN_S = 0.8
+LOGIND = "org.freedesktop.login1"
+LOGIND_PATH = "/org/freedesktop/login1"
+SHUTDOWN_SIGNAL = "org.freedesktop.login1.Manager.PrepareForShutdown"
+
+logger = logging.getLogger("gamekid-shutdown-splash")
+
+
+def take_lock() -> subprocess.Popen:
+    """Takes a delay lock on shutdown, held until release_lock is called with the returned process."""
+    return subprocess.Popen(
+        [
+            "systemd-inhibit", "--what=shutdown", "--mode=delay", "--who=GameKid splash",
+            "--why=Fade to the splash first", "sleep", "infinity",
+        ],
+        start_new_session=True,
+    )
+
+
+def release_lock(lock: subprocess.Popen) -> None:
+    os.killpg(lock.pid, signal.SIGTERM)
+    lock.wait()
+
+
+def show_splash() -> None:
+    subprocess.run(
+        [
+            "systemd-run", "--quiet", "--collect", f"--unit={SPLASH_UNIT}", f"--uid={KIOSK_USER}",
+            "--property=DefaultDependencies=no", "--setenv=DISPLAY=:0",
+            SPLASH_OVERLAY, "--fade-in", SPLASH_IMAGE,
+        ],
+        check=True,
+    )
+
+
+def hide_splash() -> None:
+    subprocess.run(["systemctl", "stop", f"{SPLASH_UNIT}.service"], check=False)
+
+
+def shutdown_signals() -> subprocess.Popen:
+    """gdbus printing logind's signals, one per line, e.g.
+    "/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForShutdown (true,)"."""
+    return subprocess.Popen(
+        ["gdbus", "monitor", "--system", "--dest", LOGIND, "--object-path", LOGIND_PATH],
+        stdout=subprocess.PIPE, text=True,
+    )
+
+
+def serve() -> None:
+    lock = take_lock()
+    monitor = shutdown_signals()
+    for line in monitor.stdout:
+        if SHUTDOWN_SIGNAL not in line:
+            continue
+        if "(true,)" in line:
+            logger.info("Shutting down: fading to the splash")
+            try:
+                show_splash()
+                time.sleep(SPLASH_FADE_IN_S)
+            except subprocess.CalledProcessError:
+                logger.exception("Couldn't show the splash")
+            release_lock(lock)
+        else:  # the shutdown was cancelled
+            logger.info("Shutdown cancelled: removing the splash")
+            hide_splash()
+            lock = take_lock()
+    raise RuntimeError(f"gdbus monitor exited with status {monitor.wait()}")
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
+    serve()

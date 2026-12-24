@@ -1,9 +1,10 @@
-// splash-overlay IMAGE.ppm
+// splash-overlay [--fade-in] IMAGE.ppm
 //
 // Shows a binary PPM (P6, maxval 255) at the top-left of the screen as a gamescope external
-// overlay, drawn 1:1 on top of every other window. On SIGTERM it fades out over FADE_MS (through
-// the window's _NET_WM_WINDOW_OPACITY, which gamescope applies to the overlay), uncovering the
-// windows below, then exits.
+// overlay, drawn 1:1 on top of every other window: at once, or with --fade-in fading in over
+// FADE_MS once it is drawn. On SIGTERM it fades out over FADE_MS (from where a fade-in got to),
+// uncovering the windows below, then exits. Both fades go through the window's
+// _NET_WM_WINDOW_OPACITY, which gamescope applies to the overlay.
 //
 // Gamescope only treats a window as an external overlay if GAMESCOPE_EXTERNAL_OVERLAY is set
 // before the window is mapped (a property set afterwards is ignored), which is why this is not
@@ -19,11 +20,15 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #define FADE_MS 500
 #define FADE_STEP_MS 16 // about one 60 Hz frame
 #define EVENT_POLL_MS 50
+// A fade-in starts at this opacity, not 0: gamescope doesn't repaint for the content of a fully
+// transparent external overlay, and the image then never shows.
+#define FADE_IN_START 0.004 // ~1/255
 
 static volatile sig_atomic_t is_fade_requested = 0;
 
@@ -62,6 +67,60 @@ static int read_ppm(const char *path, struct Image *image) {
     return 0;
 }
 
+struct Overlay {
+    Display *display;
+    Window window;
+    GC gc;
+    XImage *ximage;
+    Atom opacity_atom;
+    int is_drawn; // the image has been drawn at least once
+};
+
+// Draws the image on each Expose that has arrived.
+static void handle_events(struct Overlay *overlay) {
+    while (XPending(overlay->display)) {
+        XEvent event;
+        XNextEvent(overlay->display, &event);
+        if (event.type == Expose && event.xexpose.count == 0) {
+            XPutImage(overlay->display, overlay->window, overlay->gc, overlay->ximage, 0, 0, 0, 0,
+                      overlay->ximage->width, overlay->ximage->height);
+            XFlush(overlay->display);
+            overlay->is_drawn = 1;
+        }
+    }
+}
+
+// Sets the window's opacity, from 0 (transparent) to 1 (opaque).
+static void set_opacity(const struct Overlay *overlay, double level) {
+    // _NET_WM_WINDOW_OPACITY: 0 is transparent, 0xffffffff opaque.
+    long opacity = (long)(level * 0xffffffffu);
+    XChangeProperty(overlay->display, overlay->window, overlay->opacity_atom, XA_CARDINAL, 32,
+                    PropModeReplace, (unsigned char *)&opacity, 1);
+    XFlush(overlay->display);
+}
+
+// Fades from opacity `from` to `to` (smoothstep), in FADE_MS for a full fade. A fade-in
+// (to > from) stops early when a fade-out is requested. Returns the opacity reached.
+static double fade(struct Overlay *overlay, double from, double to) {
+    const struct timespec step = {.tv_sec = 0, .tv_nsec = FADE_STEP_MS * 1000000L};
+    int duration_ms = (int)(FADE_MS * (to > from ? to - from : from - to));
+    double level = from;
+    for (int elapsed_ms = 0; elapsed_ms <= duration_ms; elapsed_ms += FADE_STEP_MS) {
+        if (to > from && is_fade_requested)
+            break;
+        double progress = duration_ms > 0 ? (double)elapsed_ms / duration_ms : 1;
+        double eased = progress * progress * (3 - 2 * progress);
+        level = from + (to - from) * eased;
+        set_opacity(overlay, level);
+        handle_events(overlay);
+        nanosleep(&step, NULL);
+    }
+    if (to > from && is_fade_requested)
+        return level;
+    set_opacity(overlay, to); // the steps stop short of FADE_MS
+    return to;
+}
+
 // Converts the image to an XImage of the default 24-bit TrueColor visual (32 bits per pixel).
 static XImage *to_ximage(Display *display, Visual *visual, const struct Image *image) {
     uint32_t *pixels = malloc((size_t)image->width * image->height * 4);
@@ -76,12 +135,13 @@ static XImage *to_ximage(Display *display, Visual *visual, const struct Image *i
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2) {
-        fprintf(stderr, "usage: %s IMAGE.ppm\n", argv[0]);
+    int is_fade_in = argc == 3 && strcmp(argv[1], "--fade-in") == 0;
+    if (argc != 2 && !is_fade_in) {
+        fprintf(stderr, "usage: %s [--fade-in] IMAGE.ppm\n", argv[0]);
         return 2;
     }
     struct Image image;
-    if (read_ppm(argv[1], &image) != 0)
+    if (read_ppm(argv[argc - 1], &image) != 0)
         return 1;
 
     Display *display = XOpenDisplay(NULL);
@@ -112,37 +172,33 @@ int main(int argc, char **argv) {
                     XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&is_overlay, 1);
     XSelectInput(display, window, ExposureMask);
 
+    struct Overlay overlay = {
+        .display = display,
+        .window = window,
+        .gc = XCreateGC(display, window, 0, NULL),
+        .ximage = ximage,
+        .opacity_atom = XInternAtom(display, "_NET_WM_WINDOW_OPACITY", False),
+    };
+    double level = 1;
+    if (is_fade_in) {
+        level = FADE_IN_START;
+        set_opacity(&overlay, level);
+    }
+
     struct sigaction action = {.sa_handler = request_fade};
     sigemptyset(&action.sa_mask);
     sigaction(SIGTERM, &action, NULL);
     XMapWindow(display, window);
     XFlush(display);
 
-    GC gc = XCreateGC(display, window, 0, NULL);
     struct pollfd connection = {.fd = ConnectionNumber(display), .events = POLLIN};
     while (!is_fade_requested) {
-        while (XPending(display)) {
-            XEvent event;
-            XNextEvent(display, &event);
-            if (event.type == Expose && event.xexpose.count == 0) {
-                XPutImage(display, window, gc, ximage, 0, 0, 0, 0, image.width, image.height);
-                XFlush(display);
-            }
-        }
-        poll(&connection, 1, EVENT_POLL_MS);
+        handle_events(&overlay);
+        if (overlay.is_drawn && level < 1)
+            level = fade(&overlay, level, 1);
+        else
+            poll(&connection, 1, EVENT_POLL_MS);
     }
-
-    Atom opacity_atom = XInternAtom(display, "_NET_WM_WINDOW_OPACITY", False);
-    const struct timespec step = {.tv_sec = 0, .tv_nsec = FADE_STEP_MS * 1000000L};
-    for (int elapsed_ms = 0; elapsed_ms <= FADE_MS; elapsed_ms += FADE_STEP_MS) {
-        double progress = (double)elapsed_ms / FADE_MS;
-        double eased = progress * progress * (3 - 2 * progress); // smoothstep
-        // _NET_WM_WINDOW_OPACITY: 0 is transparent, 0xffffffff opaque.
-        long opacity = (long)((1 - eased) * 0xffffffffu);
-        XChangeProperty(display, window, opacity_atom, XA_CARDINAL, 32, PropModeReplace,
-                        (unsigned char *)&opacity, 1);
-        XFlush(display);
-        nanosleep(&step, NULL);
-    }
+    fade(&overlay, level, 0);
     return 0;
 }

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Consoles{% endblock %}
+{% block content %}
+<h1>Consoles</h1>
+{% for console in consoles %}
+<div class="card">
+  <strong>{{ console.name }}</strong> <span class="muted">{{ console.id }} · last heard {{ console.last_seen }}</span>
+  {% for warning in console.warnings %}<div class="warn">{{ warning }}</div>{% endfor %}
+  <div class="row">
+    <form method="post" action="/consoles/{{ console.id }}/token" class="inline">
+      <input type="hidden" name="csrf" value="{{ layout.csrf }}"><button class="secondary">New token</button>
+    </form>
+    {% if console.has_token %}
+    <form method="post" action="/consoles/{{ console.id }}/revoke" class="inline">
+      <input type="hidden" name="csrf" value="{{ layout.csrf }}"><button class="danger">Revoke</button>
+    </form>
+    {% else %}<span class="warn">revoked</span>{% endif %}
+  </div>
+</div>
+{% endfor %}
+<form method="post" action="/consoles" class="card row">
+  <input type="hidden" name="csrf" value="{{ layout.csrf }}">
+  <div><label for="name">New console's name</label><input id="name" name="name" required placeholder="gk2000"></div>
+  <button>Add</button>
+</form>
+<p class="muted">A new token replaces the console's old one (same console, same play history).</p>
+
+<h2>Play upload</h2>
+<table>
+  <tr><th>Console</th><th>Epoch</th><th>Acked</th><th>Highest</th></tr>
+  {% for epoch in epochs %}
+  <tr><td>{{ epoch.console }}</td><td><code>{{ epoch.epoch }}</code></td><td>{{ epoch.acked_seq }}</td>
+      <td>{{ epoch.highest_seq }}{% if epoch.highest_seq > epoch.acked_seq %} <span class="warn">(missing segments)</span>{% endif %}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

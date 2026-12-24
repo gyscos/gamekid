@@ -1,0 +1,15 @@
+# Only what the build needs (the context is the whole workspace).
+*
+!Cargo.toml
+!Cargo.lock
+!clippy.toml
+!core/
+!admin/
+!admin-api/
+!admin-client/Cargo.toml
+!admin-client/src/
+!admin-tui/Cargo.toml
+!admin-tui/src/
+!timekeeper/Cargo.toml
+!timekeeper/src/
+**/target/

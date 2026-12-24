@@ -1,0 +1,42 @@
+#!/bin/bash
+# Usage: gamekid-menu-restart [PID]
+# Restarts ES-DE if it doesn't show the list of games that gamekid-timekeeper wants. ES-DE reads its
+# list only when it starts: gamekid-frontend changes the list while ES-DE is stopped, and starts it
+# again. Does nothing if ES-DE shows the wanted list, or has not started yet.
+# Returns once the splash covers ES-DE (gamekid-splash-cover). The lock screen covers it by itself:
+# there is no splash then, as the splash would come over the lock screen.
+# With PID (gamekid-game-run's), waits for that process to exit before it stops ES-DE. An ES-DE that
+# waits for a game can miss a request to quit, and a second one makes it quit under the game.
+# Runs as gamekid. Used by gamekid-game-run after a game, and by gamekid-timekeeper at a login.
+set -u
+game_run=${1:-}
+wanted=/var/lib/gamekid/menu/wanted
+lock_screen=/run/gamekid/lock-screen-up # exists while the lock screen is up
+state=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gamekid-menu
+shown=$state/shown
+quit_timeout_s=4
+# ES-DE can miss a request just after a game: it gets another one after this.
+quit_retry_ds=10
+
+[[ -e $shown && -e $wanted ]] || exit 0
+cmp -s "$wanted" "$shown" && exit 0
+es_de=$(pgrep -u "$(id -u)" -x es-de) || exit 0
+exec 9>"$state/restart.lock"
+flock -n 9 || exit 0 # it restarts already
+
+stop_es_de() {
+    local waited_ds
+    [[ -z $game_run ]] || tail --pid="$game_run" -s 0.05 -f /dev/null
+    for ((waited_ds = 0; waited_ds < quit_timeout_s * 10; waited_ds++)); do
+        if ((waited_ds % quit_retry_ds == 0)); then
+            kill -TERM "$es_de" 2>/dev/null
+        fi
+        kill -0 "$es_de" 2>/dev/null || return 0
+        sleep 0.1
+    done
+    echo "ES-DE didn't quit within ${quit_timeout_s}s: killing it" >&2
+    kill -KILL "$es_de"
+}
+
+[[ -e $lock_screen ]] || /usr/local/bin/gamekid-splash-cover 9>&-
+stop_es_de &

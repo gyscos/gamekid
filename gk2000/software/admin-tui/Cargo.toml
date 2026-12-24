@@ -1,0 +1,23 @@
+[package]
+name = "gamekid-admin-tui"
+version = "0.1.0"
+description = "A terminal UI for gamekid-admin, the GameKid consoles' parent service"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gamekid-admin-api.workspace = true
+gamekid-admin-client.workspace = true
+gamekid-core.workspace = true
+jiff = { workspace = true, features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+clap = { version = "4", features = ["derive", "env"] }
+cursive = "0.21"
+thiserror = "2"
+ureq = "3"
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+# Started by gamekid-timekeeper when the enabled games change. Tries again until the network is there.
+[Unit]
+Description=Artwork for the enabled games
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Never slow down a game.
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/gamekid-fetch-media
+Restart=on-failure
+RestartSec=10min

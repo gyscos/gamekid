@@ -10,6 +10,10 @@ Holding Select + Start for QUIT_HOLD_S closes the running game (QUIT_COMMAND), s
 left without a keyboard or Guide button. A quick Select + Start still reaches the game, and quits
 RetroArch.
 
+Holding Select + X for RESTART_HOLD_S restarts the game that RetroArch runs, as a console's reset
+button does: it starts at its title screen instead of where it was resumed. Its in-game saves stay.
+Other games ignore it.
+
 While ScummVM runs, the shoulder buttons type keys instead (SCUMMVM_KEYS, through a virtual
 keyboard): the Humongous games open their own save and load screens with S and L (ScummVM's own
 saving is disabled in those games). The flippers then press the shoulders (SCUMMVM_BUTTONS), which
@@ -18,29 +22,44 @@ triggers.
 
 The right panel's 6 buttons (BUTTONS; column 1 is set half a row lower):
 
-    L  Y  R
-    X  A  B
+    X  Y  L
+    A  B  R
 
-A, the most used, is in the middle: X, Y and B are all next to it, and its common pairs (X + A,
-A + B) fall on two different columns, so two fingers. The fingers rest on X A B (the lowered column
-suits the shorter index finger). The shoulders take the top corners. The triggers are
-on the side flippers: retro games (SNES, GBA) and ES-DE's system switch use the shoulders far more,
-and the flippers can't be pressed without letting go of the stick or the face buttons.
+The face buttons keep the pad's diamond turned a quarter: X and Y over A and B. The shoulders
+take column 3. The triggers are on the side flippers: retro games (SNES, GBA) and ES-DE's system
+switch use the shoulders far more, and the flippers can't be pressed without letting go of the stick
+or the face buttons. Games that want L and R on the left and right of the face buttons get a
+per-game remap in RetroArch instead (L Y R over X A B).
 
 While gamekid-timekeeper has the console locked, nothing reaches the games: the buttons go to the
-timekeeper instead (A for its "hold to close", any other one to unlock). While unlocked, the
-timekeeper hears that someone is playing (ACTIVITY_INTERVAL_S), for its idle lock. Without the
-timekeeper (not running, or not installed) the console counts as unlocked.
+timekeeper instead (A for its "hold to close", Start for its "hold to play", the others pressed
+only). While unlocked, the timekeeper hears that someone is playing (ACTIVITY_INTERVAL_S), for its
+idle lock. Without the timekeeper (not running, or not installed) the console counts as unlocked.
+
+After SCREEN_IDLE_S without input while no game runs, the boot splash fades in and the screen goes
+to sleep (gamescope turns the HDMI output off). The next input wakes it on the splash, which fades
+to ES-DE after WAKE_SPLASH_S. Input only reaches ES-DE again after that, from the next press: one
+held from before is ignored until its release, so a button pressed in the dark does nothing. The
+timekeeper can wake it too ("wake": when a cartridge goes in, and just after an unlock, when the
+lock screen no longer has the keyboard focus, to end ES-DE's screensaver), and hears when the screen leaves and
+reaches the awake state ("screen asleep" / "screen awake"), to start its lock and login animations
+only once they can be seen.
 
 Runs as root (systemd gamekid-pad.service); waits for the encoder and survives unplugging it.
 """
 
+import enum
 import logging
 import os
+import pwd
 import select
 import socket
 import subprocess
 import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
 
 import evdev
 from evdev import AbsInfo, UInput
@@ -52,16 +71,20 @@ RESCAN_INTERVAL_S = 1.0
 QUIT_COMBO = frozenset({e.BTN_SELECT, e.BTN_START})  # virtual pad buttons
 QUIT_HOLD_S = 2.0
 QUIT_COMMAND = "/usr/local/bin/gamekid-quit-game"
+RESTART_COMBO = frozenset({e.BTN_SELECT, e.BTN_X})
+RESTART_HOLD_S = 2.0
+RETROARCH_COMMAND_ADDRESS = ("127.0.0.1", 55355)  # network_cmd_enable in retroarch.cfg
+RETROARCH_POLL_S = 0.1  # several frames: RetroArch reads the pad and its commands once per frame
 
 # Encoder button -> Xbox button. The right-hand panel has 3 columns of 2 buttons (the left column
 # set lower); the flippers are on the side panels, select/start left of the stick.
 BUTTONS = {
-    e.BTN_THUMB2: e.BTN_TL,  # right panel, column 1, top: left shoulder
-    e.BTN_TRIGGER: e.BTN_X,  # column 1, bottom
+    e.BTN_THUMB2: e.BTN_X,  # right panel, column 1, top
+    e.BTN_TRIGGER: e.BTN_A,  # column 1, bottom
     e.BTN_TOP: e.BTN_Y,  # column 2, top
-    e.BTN_THUMB: e.BTN_A,  # column 2, bottom
-    e.BTN_TOP2: e.BTN_TR,  # column 3, top: right shoulder
-    e.BTN_PINKIE: e.BTN_B,  # column 3, bottom
+    e.BTN_THUMB: e.BTN_B,  # column 2, bottom
+    e.BTN_TOP2: e.BTN_TL,  # column 3, top: left shoulder
+    e.BTN_PINKIE: e.BTN_TR,  # column 3, bottom: right shoulder
     e.BTN_BASE3: e.BTN_START,  # right one of the two buttons left of the stick
     e.BTN_BASE4: e.BTN_SELECT,  # left one of the two
 }
@@ -72,8 +95,8 @@ TRIGGERS = {
 }
 # Encoder button -> key typed instead of its pad button while ScummVM runs.
 SCUMMVM_KEYS = {
-    e.BTN_THUMB2: e.KEY_S,  # left shoulder: the game's save screen
-    e.BTN_TOP2: e.KEY_L,  # right shoulder: the game's load screen
+    e.BTN_TOP2: e.KEY_S,  # left shoulder: the game's save screen
+    e.BTN_PINKIE: e.KEY_L,  # right shoulder: the game's load screen
 }
 # Encoder button -> pad button pressed instead of its trigger while ScummVM runs.
 SCUMMVM_BUTTONS = {
@@ -111,7 +134,25 @@ KEYBOARD_NAME = "GameKid PinSim keys"
 TIMEKEEPER_SOCKET = "/run/gamekid/timekeeper.sock"
 TIMEKEEPER_RETRY_S = 2.0
 ACTIVITY_INTERVAL_S = 5.0
-CLOSE_BUTTON = e.BTN_A  # the lock screen's "hold to close" (gamekid-timekeeper's ACTION_KEY)
+# Virtual pad buttons that the lock screen holds, with their name for gamekid-timekeeper: "hold to
+# close" and "hold to play".
+HELD_BUTTONS = {e.BTN_A: "a", e.BTN_START: "start"}
+
+KIOSK_USER = "gamekid"  # runs gamescope, ES-DE and the games
+SCREEN_IDLE_S = 30 * 60
+GAME_RECHECK_S = 60.0  # while a game keeps the screen awake
+SCREEN_SLEEP_CONVAR = "drm_sleep_external_screen"  # gamescope counts the HDMI screen as external
+GAMESCOPECTL_TIMEOUT_S = 5.0
+SPLASH_OVERLAY = "/usr/local/lib/gamekid/splash-overlay"
+SPLASH_IMAGE = "/usr/local/share/gamekid/splash.ppm"  # the boot splash, as gamekid-splash-cover
+SPLASH_FADE_S = 0.5  # splash-overlay's FADE_MS
+SPLASH_EXIT_TIMEOUT_S = 1.0  # after its fade
+SPLASH_BEFORE_SLEEP_S = 1.0  # the splash, faded in, before the screen goes off
+# From waking to the fade to ES-DE: the screen's driver board shows the picture again ~3 s after the
+# HDMI output comes back, so the splash is seen for ~3.5 s.
+WAKE_SPLASH_S = 6.5
+SCREENSAVER_DISMISS_KEY = e.KEY_LEFTSHIFT  # unmapped in ES-DE, harmless if a game has focus
+GAME_SCOPES = ("gamekid-game.scope", "app-steam-app*.scope")  # as in gamekid-timekeeper
 
 logger = logging.getLogger("gamekid-pad")
 
@@ -127,6 +168,159 @@ def is_scummvm_running() -> bool:
         except OSError:  # the process ended while scanning
             continue
     return False
+
+
+class Screen(enum.Enum):
+    AWAKE = enum.auto()
+    DIMMING = enum.auto()  # the splash fading in over ES-DE, before sleeping
+    ASLEEP = enum.auto()
+    WAKING = enum.auto()  # back on, showing the splash
+    UNCOVERING = enum.auto()  # the splash fading out
+
+
+class ScreenSleep:
+    """Puts the screen to sleep after SCREEN_IDLE_S without input while no game runs, behind the boot
+    splash, and wakes it on input. Input reaches ES-DE only while the screen is awake."""
+
+    def __init__(self, keyboard: UInput) -> None:
+        self.keyboard = keyboard
+        user = pwd.getpwnam(KIOSK_USER)
+        self.uid = user.pw_uid
+        self.gid = user.pw_gid
+        self.app_slice = Path(f"/sys/fs/cgroup/user.slice/user-{self.uid}.slice/user@{self.uid}.service/app.slice")
+        self.splash: subprocess.Popen | None = None
+        self.state = Screen.AWAKE
+        self.set_convar(0)  # a previous run may have left it asleep
+        self.next_step = time.monotonic() + SCREEN_IDLE_S  # time.monotonic() of the next state change
+
+    def timeout_s(self) -> float | None:
+        """Seconds until the next state change, or None while asleep (only input wakes it)."""
+        if self.state == Screen.ASLEEP:
+            return None
+        return max(0.0, self.next_step - time.monotonic())
+
+    def is_accepting_input(self) -> bool:
+        return self.state == Screen.AWAKE
+
+    def tick(self) -> None:
+        """Moves to the next state if it is due."""
+        now = time.monotonic()
+        if self.state == Screen.ASLEEP or now < self.next_step:
+            return
+        match self.state:
+            case Screen.AWAKE if self.is_game_running():
+                self.next_step = now + GAME_RECHECK_S
+            case Screen.AWAKE:
+                self.show_splash()
+                self.enter(Screen.DIMMING, SPLASH_FADE_S + SPLASH_BEFORE_SLEEP_S)
+            case Screen.DIMMING:
+                if self.set_convar(1):
+                    logger.info("No input for %d min and no game: screen asleep", SCREEN_IDLE_S // 60)
+                    self.enter(Screen.ASLEEP, 0)
+                else:  # tried again after SCREEN_IDLE_S
+                    self.hide_splash()
+                    self.enter(Screen.UNCOVERING, SPLASH_FADE_S)
+            case Screen.WAKING:
+                self.hide_splash()
+                self.enter(Screen.UNCOVERING, SPLASH_FADE_S)
+            case Screen.UNCOVERING:
+                self.reap_splash()
+                self.enter(Screen.AWAKE, SCREEN_IDLE_S)
+
+    def note_input(self) -> None:
+        """Restarts the idle time, or wakes the screen."""
+        match self.state:
+            case Screen.AWAKE:
+                self.next_step = time.monotonic() + SCREEN_IDLE_S
+            case Screen.DIMMING:
+                self.hide_splash()
+                self.enter(Screen.UNCOVERING, SPLASH_FADE_S)
+            case Screen.ASLEEP:
+                if self.set_convar(0):
+                    logger.info("Input: screen awake")
+                self.dismiss_screensaver()
+                self.enter(Screen.WAKING, WAKE_SPLASH_S)
+
+    def wake(self) -> None:
+        """Wakes the screen as input would, and ends ES-DE's screensaver even if the screen was
+        awake (the timekeeper asks for it when a cartridge goes in)."""
+        was_awake = self.state == Screen.AWAKE
+        self.note_input()
+        if was_awake:
+            self.dismiss_screensaver()
+
+    def enter(self, state: Screen, duration_s: float) -> None:
+        self.state = state
+        self.next_step = time.monotonic() + duration_s
+
+    def show_splash(self) -> None:
+        try:
+            self.splash = subprocess.Popen(
+                [SPLASH_OVERLAY, "--fade-in", SPLASH_IMAGE], stdin=subprocess.DEVNULL,
+                user=self.uid, group=self.gid, extra_groups=[], env={"DISPLAY": ":0"},
+            )
+        except OSError:
+            logger.exception("Couldn't start %s: the screen sleeps without the splash", SPLASH_OVERLAY)
+
+    def hide_splash(self) -> None:
+        """Starts the splash's fade-out."""
+        if self.splash and self.splash.poll() is None:
+            self.splash.terminate()
+
+    def reap_splash(self) -> None:
+        if not self.splash:
+            return
+        try:
+            self.splash.wait(timeout=SPLASH_EXIT_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            logger.warning("%s still running after its fade: killing it", SPLASH_OVERLAY)
+            self.splash.kill()
+            self.splash.wait()
+        self.splash = None
+
+    def dismiss_screensaver(self) -> None:
+        """Presses a key that ES-DE doesn't map, which ends its screensaver behind the splash (the wake
+        press itself never reaches ES-DE)."""
+        for value in (1, 0):
+            self.keyboard.write(e.EV_KEY, SCREENSAVER_DISMISS_KEY, value)
+            self.keyboard.syn()
+
+    def set_convar(self, value: int) -> bool:
+        """Sets gamescope's screen sleep. Returns whether gamescope took it (it may not be running)."""
+        try:
+            subprocess.run(
+                ["gamescopectl", SCREEN_SLEEP_CONVAR, str(value)], check=True, capture_output=True,
+                timeout=GAMESCOPECTL_TIMEOUT_S, user=self.uid, group=self.gid, extra_groups=[],
+                env={"XDG_RUNTIME_DIR": f"/run/user/{self.uid}"},
+            )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            logger.warning("Couldn't set gamescope's %s to %d: %s", SCREEN_SLEEP_CONVAR, value, error)
+            return False
+        return True
+
+    def is_game_running(self) -> bool:
+        for pattern in GAME_SCOPES:
+            for scope in self.app_slice.glob(pattern):
+                try:
+                    if (scope / "cgroup.procs").read_text().strip():
+                        return True
+                except FileNotFoundError:  # the game just ended
+                    continue
+        return False
+
+
+def is_control(event: evdev.InputEvent) -> bool:
+    """Whether an encoder event comes from a control (not the jittering, unwired Z axis)."""
+    if event.type == e.EV_KEY:
+        return event.code in BUTTONS.keys() | TRIGGERS.keys()
+    return event.type == e.EV_ABS and event.code in STICK
+
+
+def is_any_control_held(encoder: evdev.InputDevice) -> bool:
+    """Whether a button is held or the stick pushed, as the encoder reports now."""
+    if set(encoder.active_keys()) & (BUTTONS.keys() | TRIGGERS.keys()):
+        return True
+    return any(encoder.absinfo(axis).value != ENCODER_AXIS_MAX // 2 for axis in STICK)
 
 
 def find_encoder() -> evdev.InputDevice | None:
@@ -145,34 +339,46 @@ def stick_value(encoder_value: int) -> int:
     return STICK_MIN + (STICK_MAX - STICK_MIN) * encoder_value // ENCODER_AXIS_MAX
 
 
-class ComboHold:
-    """Tracks how long QUIT_COMBO has been held; fires once per hold."""
+@dataclass(frozen=True)
+class Combo:
+    """Virtual pad buttons that do something when they are held together."""
 
-    def __init__(self) -> None:
+    buttons: frozenset[int]
+    hold_s: float
+    action: Callable[[], None]
+
+
+class ComboHold:
+    """Tracks which of the combos is held, and for how long; each hold counts once. If the held
+    buttons contain several combos, only the first one counts."""
+
+    def __init__(self, combos: Sequence[Combo]) -> None:
+        self.combos = combos
         self.held: set[int] = set()
+        self.current: Combo | None = None
         self.deadline: float | None = None  # time.monotonic() at which the hold counts
-        self.has_fired = False
 
     def update(self, button: int, is_pressed: bool) -> None:
         if is_pressed:
             self.held.add(button)
         else:
             self.held.discard(button)
-        if not QUIT_COMBO <= self.held:
-            self.deadline = None
-            self.has_fired = False
-        elif self.deadline is None and not self.has_fired:
-            self.deadline = time.monotonic() + QUIT_HOLD_S
+        combo = next((combo for combo in self.combos if combo.buttons <= self.held), None)
+        if combo is self.current:
+            return
+        self.current = combo
+        self.deadline = time.monotonic() + combo.hold_s if combo else None
 
     def timeout_s(self) -> float | None:
-        """Seconds until the hold counts, or None while the combo isn't held."""
+        """Seconds until the hold counts, or None if there is none to wait for."""
         if self.deadline is None:
             return None
         return max(0.0, self.deadline - time.monotonic())
 
     def fire(self) -> None:
+        """Runs the held combo's action."""
         self.deadline = None
-        self.has_fired = True
+        self.current.action()
 
 
 class Timekeeper:
@@ -183,6 +389,8 @@ class Timekeeper:
         self.connection: socket.socket | None = None
         self.received = b""
         self.is_locked = False
+        self.is_wake_requested = False
+        self.reported_awake: bool | None = None  # the screen state last sent
         self.next_attempt = 0.0
         self.last_activity = 0.0
 
@@ -225,6 +433,8 @@ class Timekeeper:
         for line in lines:
             if line in (b"locked", b"unlocked"):
                 self.is_locked = line == b"locked"
+            elif line == b"wake":
+                self.is_wake_requested = True
 
     def disconnect(self) -> None:
         logger.info("Lost gamekid-timekeeper: unlocked")
@@ -232,6 +442,14 @@ class Timekeeper:
         self.connection = None
         self.is_locked = False
         self.received = b""
+        self.reported_awake = None
+
+    def report_screen(self, is_awake: bool) -> None:
+        """Tells the timekeeper whether the screen is awake (showing ES-DE and the lock screen), on change."""
+        if not self.connection or is_awake == self.reported_awake:
+            return
+        self.reported_awake = is_awake
+        self.send(f"screen {'awake' if is_awake else 'asleep'}")
 
     def send(self, line: str) -> None:
         if not self.connection:
@@ -247,9 +465,9 @@ class Timekeeper:
             self.send("activity")
 
     def report_button(self, button: int, is_pressed: bool) -> None:
-        """A button while locked: its press and release for the close button, its press otherwise."""
-        if button == CLOSE_BUTTON:
-            self.send(f"key a {'down' if is_pressed else 'up'}")
+        """A button while locked: its press and release for the held buttons, its press otherwise."""
+        if button in HELD_BUTTONS:
+            self.send(f"key {HELD_BUTTONS[button]} {'down' if is_pressed else 'up'}")
         elif is_pressed:
             self.send("key other down")
 
@@ -277,6 +495,26 @@ def quit_game() -> None:
     subprocess.Popen([QUIT_COMMAND])  # not waited for: the pad keeps forwarding meanwhile
 
 
+def restart_game(pad: UInput) -> None:
+    logger.info("Select + X held: restarting RetroArch's game")
+    # RetroArch reads no commands while Select, its hotkey button, is held.
+    for button in RESTART_COMBO:
+        pad.write(e.EV_KEY, button, 0)
+    pad.syn()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
+        # It only resets on a second RESET within 3 s, as its confirmation (quit_press_twice).
+        for _ in range(2):
+            time.sleep(RETROARCH_POLL_S)
+            connection.sendto(b"RESET", RETROARCH_COMMAND_ADDRESS)
+
+
+def combos(pad: UInput) -> tuple[Combo, ...]:
+    return (
+        Combo(buttons=QUIT_COMBO, hold_s=QUIT_HOLD_S, action=quit_game),
+        Combo(buttons=RESTART_COMBO, hold_s=RESTART_HOLD_S, action=partial(restart_game, pad)),
+    )
+
+
 def is_diverted(code: int, value: int, pad: UInput, keyboard: UInput, diverted: set[int]) -> bool:
     """Whether an encoder key event goes to its ScummVM target instead (a SCUMMVM_KEYS key or a
     SCUMMVM_BUTTONS pad button): a press while ScummVM runs, and everything after it until the
@@ -298,33 +536,52 @@ def is_diverted(code: int, value: int, pad: UInput, keyboard: UInput, diverted: 
     return True
 
 
-def forward(encoder: evdev.InputDevice, pad: UInput, keyboard: UInput, timekeeper: Timekeeper) -> None:
+def forward(
+    encoder: evdev.InputDevice, pad: UInput, keyboard: UInput, timekeeper: Timekeeper, screen: ScreenSleep,
+) -> None:
     """Translates the encoder's events to the pad and keyboard, or to the timekeeper while it has the
     console locked, until the encoder disappears (raises OSError)."""
-    combo = ComboHold()
+    combo_hold = ComboHold(combos(pad))
     diverted: set[int] = set()
+    is_swallowing = False  # input while the screen wasn't awake, up to its release
     while True:
         timekeeper.connect_if_due()
         readable, _, _ = select.select([encoder.fd, *timekeeper.fds()], [], [],
-                                       min_timeout(combo.timeout_s(), timekeeper.retry_in_s()))
+                                       min_timeout(combo_hold.timeout_s(), timekeeper.retry_in_s(), screen.timeout_s()))
         if timekeeper.connection and timekeeper.connection.fileno() in readable:
             was_locked = timekeeper.is_locked
             timekeeper.read()
             if timekeeper.is_locked and not was_locked:
                 release_all(pad, keyboard, diverted)
-                combo = ComboHold()
+                combo_hold = ComboHold(combos(pad))
+            if timekeeper.is_wake_requested:
+                timekeeper.is_wake_requested = False
+                screen.wake()
+        screen.tick()
+        timekeeper.report_screen(screen.is_accepting_input())
+        if is_swallowing and screen.is_accepting_input() and not is_any_control_held(encoder):
+            is_swallowing = False
         if encoder.fd not in readable:
-            if combo.timeout_s() == 0:
-                combo.fire()
-                quit_game()
+            if combo_hold.timeout_s() == 0:
+                combo_hold.fire()
+            continue
+        events = list(encoder.read())
+        is_input = any(is_control(event) for event in events)
+        if is_input:
+            screen.note_input()
+            timekeeper.report_screen(screen.is_accepting_input())
+        if not screen.is_accepting_input():
+            is_swallowing = True
+        if is_swallowing:
             continue
         if timekeeper.is_locked:
-            for event in encoder.read():
+            for event in events:
                 if event.type == e.EV_KEY and event.value != 2 and event.code in BUTTONS.keys() | TRIGGERS.keys():
                     timekeeper.report_button(BUTTONS.get(event.code), is_pressed=event.value == 1)
             continue
-        timekeeper.report_activity()
-        for event in encoder.read():
+        if is_input:  # not the unwired axis's jitter, which never stops
+            timekeeper.report_activity()
+        for event in events:
             if event.type == e.EV_SYN and event.code == e.SYN_REPORT:
                 pad.syn()
             elif event.type == e.EV_KEY and is_diverted(event.code, event.value, pad, keyboard, diverted):
@@ -332,7 +589,7 @@ def forward(encoder: evdev.InputDevice, pad: UInput, keyboard: UInput, timekeepe
             elif event.type == e.EV_KEY and event.code in BUTTONS:
                 button = BUTTONS[event.code]
                 pad.write(e.EV_KEY, button, event.value)
-                combo.update(button, is_pressed=event.value != 0)
+                combo_hold.update(button, is_pressed=event.value != 0)
             elif event.type == e.EV_KEY and event.code in TRIGGERS and event.value != 2:  # 2: autorepeat
                 pad.write(e.EV_ABS, TRIGGERS[event.code], TRIGGER_MAX if event.value == 1 else 0)
             elif event.type == e.EV_ABS and event.code in STICK:
@@ -346,7 +603,7 @@ def serve(encoder: evdev.InputDevice) -> None:
         encoder.grab()
         logger.info("Forwarding %s to %s and %s", encoder.path, pad.device.path, keyboard.device.path)
         try:
-            forward(encoder, pad, keyboard, Timekeeper())
+            forward(encoder, pad, keyboard, Timekeeper(), ScreenSleep(keyboard))
         except OSError:
             logger.info("Encoder %s disappeared", encoder.path)
         finally:

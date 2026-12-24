@@ -1,0 +1,25 @@
+[package]
+name = "gamekid-admin-client"
+version = "0.1.0"
+description = "A blocking client of gamekid-admin's parents' API"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gamekid-admin-api.workspace = true
+gamekid-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror = "2"
+ureq = { version = "3", features = ["json", "platform-verifier"] }
+
+[dev-dependencies]
+argon2 = { version = "0.5", features = ["std"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+gamekid-admin = { path = "../admin" }
+tokio = { version = "1", features = ["rt-multi-thread", "net"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+# RetroArch game remap: L and R on the left and right of the face buttons, for games that use them
+# as left and right (banking, leaning). The panel then plays as
+#     L  Y  R
+#     X  A  B
+# instead of gamekid-pad's X Y L over A B R (letters as on the panel's Xbox-style labels).
+# Copy it to ~/.config/retroarch/config/remaps/<core name>/<ROM name without extension>.rmp.
+# Keys are the RetroPad button that the panel position sends by default, values the RetroPad
+# button that it sends instead (B 0, Y 1, A 8, X 9, L 10, R 11).
+input_player1_btn_y = "10"
+input_player1_btn_l = "11"
+input_player1_btn_b = "1"
+input_player1_btn_a = "0"
+input_player1_btn_r = "8"

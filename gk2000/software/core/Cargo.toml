@@ -1,0 +1,18 @@
+[package]
+name = "gamekid-core"
+version = "0.1.0"
+description = "GameKid play-time rules and console <-> service protocol types, shared by the console and the admin service"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

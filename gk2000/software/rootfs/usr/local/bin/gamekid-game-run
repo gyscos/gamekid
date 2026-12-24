@@ -4,6 +4,8 @@
 # gamekid-timekeeper can save, freeze and close it as one unit, and waits for it as ES-DE expects.
 # Steam runs its games in scopes of their own (app-steam-app<id>-<pid>.scope), which the
 # timekeeper freezes as well.
+# When the game ends, ES-DE restarts if its list of games changed meanwhile (gamekid-menu-restart):
+# another player went on with the game, or the parents changed something.
 set -u
 scope=gamekid-game.scope
 
@@ -13,4 +15,8 @@ if systemctl --user --quiet is-active "$scope"; then
 fi
 # The command, NUL-separated, for gamekid-update to start the game again after a night reboot.
 printf '%s\0' "$@" >"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gamekid-game.cmd"
-exec systemd-run --user --scope --unit="$scope" --collect --quiet -- "$@"
+systemd-run --user --scope --unit="$scope" --collect --quiet -- "$@"
+status=$?
+# Its output goes to the journal: ES-DE waits until nobody holds this script's output.
+systemd-cat -t gamekid-menu /usr/local/bin/gamekid-menu-restart "$$" </dev/null
+exit "$status"

@@ -1,0 +1,40 @@
+[package]
+name = "gamekid-admin"
+version = "0.4.0"
+description = "The GameKid consoles' parent service: players, cartridges and caps; play archive; weekly reports; Home Assistant"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gamekid-core.workspace = true
+gamekid-admin-api.workspace = true
+jiff = { workspace = true, features = ["serde", "tzdb-bundle-always"] }
+serde.workspace = true
+serde_json.workspace = true
+anyhow = "1"
+argon2 = { version = "0.5", features = ["std"] }
+askama = "0.14"
+axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "query", "tokio", "tracing"] }
+clap = { version = "4", features = ["derive", "env"] }
+getrandom = "0.3"
+rpassword = "7"
+rumqttc = { version = "0.25", default-features = false }
+rusqlite = { version = "0.38", features = ["bundled", "backup"] }
+sea-query = { version = "1", default-features = false, features = ["backend-sqlite", "derive"] }
+sea-query-rusqlite = "0.8"
+serde_urlencoded = "0.7"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync"] }
+toml = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true

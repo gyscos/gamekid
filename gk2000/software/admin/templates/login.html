@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+{% include "style.html" %}
+<title>Log in · GameKid</title>
+</head>
+<body>
+<h1>GameKid</h1>
+{% if let Some(error) = error %}<p class="flash error">{{ error }}</p>{% endif %}
+<form method="post" action="/login" class="card">
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+  <button>Log in</button>
+</form>
+</body>
+</html>

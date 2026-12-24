@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1>Weekly reports</h1>
+{% for report in reports %}
+<div class="card"><a href="/reports/{{ report.id }}">{{ report.label }}</a>
+  {% if let Some(amended) = report.amended %}<span class="muted">amended {{ amended }}</span>{% endif %}
+  {% if !report.is_delivered %}<span class="muted">not sent</span>{% endif %}</div>
+{% else %}
+<p class="muted">No report yet.</p>
+{% endfor %}
+{% endblock %}

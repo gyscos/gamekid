@@ -7,11 +7,13 @@
         <name>games</name>
         <fullname>Games</fullname>
         <path>%ROMPATH%/games</path>
-        <extension>.zip .ZIP .m3u .M3U .nds .NDS .sh</extension>
+        <extension>.zip .ZIP .m3u .M3U .nds .NDS .rvz .RVZ .chd .CHD .sh</extension>
         <command label="SNES">/usr/local/bin/gamekid-game-run /usr/bin/retroarch -L /usr/lib/libretro/snes9x_libretro.so %ROM%</command>
         <command label="PlayStation">/usr/local/bin/gamekid-game-run /usr/bin/retroarch -L /usr/lib/libretro/mednafen_psx_hw_libretro.so %ROM%</command>
         <command label="Game Boy Advance">/usr/local/bin/gamekid-game-run /usr/bin/retroarch -L /usr/lib/libretro/mgba_libretro.so %ROM%</command>
         <command label="Nintendo DS">/usr/local/bin/gamekid-game-run /usr/bin/retroarch -L /usr/lib/libretro/melonds_libretro.so %ROM%</command>
+        <command label="Mega Drive">/usr/local/bin/gamekid-game-run /usr/bin/retroarch -L /usr/lib/libretro/genesis_plus_gx_libretro.so %ROM%</command>
+        <command label="GameCube">/usr/local/bin/gamekid-game-run /usr/bin/retroarch -L /usr/lib/libretro/dolphin_libretro.so %ROM%</command>
         <command label="Script">/usr/local/bin/gamekid-game-run /bin/bash %ROM%</command>
         <platform>snes</platform>
         <theme>all</theme>

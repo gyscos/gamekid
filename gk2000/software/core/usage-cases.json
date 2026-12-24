@@ -1,0 +1,2510 @@
+{
+ "format": "Shared test cases of the play-time rules (PROTOCOL.md, gamekid-core usage module). Each case: `config` is a configuration document as a console receives it (remote_play included); `segments` are the console's own plays (segment fields without seq); `now` is epoch seconds. `expected` gives, for every player of the document, the standing at `now`: today_s (play in the current play day), session_s (play in the current session; 0 once a break of the wait has passed, for unlimited players a break of 20 min), availability (free | waiting | day_over), left_s (play left before a lock; 0 unless free; null for unlimited players), session_left_s (session cap minus session play, at least 0, at most day_left_s; null for unlimited), day_left_s (daily cap minus today's play, at least 0; null for unlimited) and back_at (epoch seconds when a waiting player may play again; null when free). Compare numbers with an absolute tolerance of 0.001. `note` explains the case in local time (America/New_York).",
+ "cases": [
+  {
+   "name": "no play",
+   "note": "Nothing played: everyone free, the session cap is the play left.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [],
+   "now": 1799697600.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1800.0,
+     "back_at": null,
+     "day_left_s": 3600.0,
+     "session_left_s": 1800.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "open session in progress",
+   "note": "Alpha plays 15:00-15:10 (open segment); at 15:12 the session goes on (break 2 min < wait 20).",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799698200.0,
+     "played_s": 600.0,
+     "is_open": true,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799698320.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 600.0,
+     "session_s": 600.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 3000.0,
+     "session_left_s": 1200.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "session cap reached",
+   "note": "Alpha plays 15:00-15:30 = session cap 30: waits 20 min from 15:30.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799699400.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799699700.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 1800.0,
+     "session_s": 1800.0,
+     "availability": "waiting",
+     "left_s": 0.0,
+     "back_at": 1799700600.0,
+     "day_left_s": 1800.0,
+     "session_left_s": 0.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "wait over starts a new session",
+   "note": "Same play; at 15:50 the break equals the wait, so a new session starts.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799699400.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799700600.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 1800.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1800.0,
+     "back_at": null,
+     "day_left_s": 1800.0,
+     "session_left_s": 1800.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "short break keeps the session",
+   "note": "15:00-15:15 and 15:25-15:40: break 10 min < 20, one session of 30 min, wait until 16:00.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799698500.0,
+     "played_s": 900.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    },
+    {
+     "player_id": "p_alpha",
+     "start": 1799699100.0,
+     "end": 1799700000.0,
+     "played_s": 900.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799700300.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 1800.0,
+     "session_s": 1800.0,
+     "availability": "waiting",
+     "left_s": 0.0,
+     "back_at": 1799701200.0,
+     "day_left_s": 1800.0,
+     "session_left_s": 0.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "break of exactly the wait starts a new session",
+   "note": "15:00-15:20 then 15:40-15:50: the 20 min break starts a new session (10 min); 30 of 60 played today.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799698800.0,
+     "played_s": 1200.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    },
+    {
+     "player_id": "p_alpha",
+     "start": 1799700000.0,
+     "end": 1799700600.0,
+     "played_s": 600.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799700660.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 1800.0,
+     "session_s": 600.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 1800.0,
+     "session_left_s": 1200.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "stalls are not play",
+   "note": "15:00-15:40 with 25 min counted (stalls excluded): session 25, 5 left.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799700000.0,
+     "played_s": 1500.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799700060.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 1500.0,
+     "session_s": 1500.0,
+     "availability": "free",
+     "left_s": 300.0,
+     "back_at": null,
+     "day_left_s": 2100.0,
+     "session_left_s": 300.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "daily cap reached",
+   "note": "Two separate sessions of 30 min (09:00, 13:00): day over until 04:00 tomorrow; the session itself is over.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799676000.0,
+     "end": 1799677800.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    },
+    {
+     "player_id": "p_alpha",
+     "start": 1799690400.0,
+     "end": 1799692200.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799694000.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 3600.0,
+     "session_s": 0.0,
+     "availability": "day_over",
+     "left_s": 0.0,
+     "back_at": 1799744400.0,
+     "day_left_s": 0.0,
+     "session_left_s": 0.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "day over and session wait past the day start",
+   "note": "Play day Jan 11: 20:00-20:30, then 03:20-03:50 on Jan 12 (before 04:00, same play day). Daily cap and session cap both reached; the wait (until 04:10) ends after the day start (04:00).",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799715600.0,
+     "end": 1799717400.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    },
+    {
+     "player_id": "p_alpha",
+     "start": 1799742000.0,
+     "end": 1799743800.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799744100.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 3600.0,
+     "session_s": 1800.0,
+     "availability": "day_over",
+     "left_s": 0.0,
+     "back_at": 1799745000.0,
+     "day_left_s": 0.0,
+     "session_left_s": 0.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "day start splits a play",
+   "note": "03:50-04:10 on Jan 12 (20 min): 10 min count for the new play day; the session (20) goes on.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799743800.0,
+     "end": 1799745000.0,
+     "played_s": 1200.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799745300.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 600.0,
+     "session_s": 1200.0,
+     "availability": "free",
+     "left_s": 600.0,
+     "back_at": null,
+     "day_left_s": 3000.0,
+     "session_left_s": 600.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "yesterday does not count",
+   "note": "30 min yesterday afternoon; today is a new day and the session is long over.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799699400.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799784000.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1800.0,
+     "back_at": null,
+     "day_left_s": 3600.0,
+     "session_left_s": 1800.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "DST spring forward: the day starts at 04:00 EDT",
+   "note": "2027-03-14, clocks go 02:00 EST -> 03:00 EDT. Play 03:40-04:20 EDT (40 min): 20 min before the day start, 20 after. Session 40 >= 30: wait until 04:40 EDT.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1805010000.0,
+     "end": 1805012400.0,
+     "played_s": 2400.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1805012700.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 1200.0,
+     "session_s": 2400.0,
+     "availability": "waiting",
+     "left_s": 0.0,
+     "back_at": 1805013600.0,
+     "day_left_s": 2400.0,
+     "session_left_s": 0.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "DST spring forward: 23-hour play day",
+   "note": "Play day Mar 13 (04:00 EST to 04:00 EDT = 23 h): daily cap reached in the evening, back at 04:00 EDT.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1804946400.0,
+     "end": 1804948200.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    },
+    {
+     "player_id": "p_alpha",
+     "start": 1804986000.0,
+     "end": 1804987800.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1804993200.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 3600.0,
+     "session_s": 0.0,
+     "availability": "day_over",
+     "left_s": 0.0,
+     "back_at": 1805011200.0,
+     "day_left_s": 0.0,
+     "session_left_s": 0.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "DST fall back: 25-hour play day",
+   "note": "2027-11-07, clocks go 02:00 EDT -> 01:00 EST. Play day Nov 6 runs until 04:00 EST (09:00 UTC). 05:00-05:30 EDT Nov 6 and 03:30-03:40 EST Nov 7 (08:30-08:40 UTC) are both in it: 40 min today.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1825491600.0,
+     "end": 1825493400.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    },
+    {
+     "player_id": "p_alpha",
+     "start": 1825576200.0,
+     "end": 1825576800.0,
+     "played_s": 600.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1825577100.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 2400.0,
+     "session_s": 600.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 1200.0,
+     "session_left_s": 1200.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "DST fall back: back at 04:00 EST",
+   "note": "Daily cap reached on play day Nov 6: back at 04:00 EST Nov 7 (09:00 UTC), 25 h after the day started.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1825506000.0,
+     "end": 1825507800.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    },
+    {
+     "player_id": "p_alpha",
+     "start": 1825545600.0,
+     "end": 1825547400.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1825549200.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 3600.0,
+     "session_s": 0.0,
+     "availability": "day_over",
+     "left_s": 0.0,
+     "back_at": 1825578000.0,
+     "day_left_s": 0.0,
+     "session_left_s": 0.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "reset in the middle of a session",
+   "note": "15:00-15:30 (30 min) with reset_at 15:20: only 15:20-15:30 counts (10 min), as a new session.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": 1799698800.0
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799699400.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799699700.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 600.0,
+     "session_s": 600.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 3000.0,
+     "session_left_s": 1200.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "reset during a wait",
+   "note": "Session cap reached at 15:30; reset at 15:32 forgives it: free with a whole session.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": 1799699520.0
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799699400.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799699700.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1800.0,
+     "back_at": null,
+     "day_left_s": 3600.0,
+     "session_left_s": 1800.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "reset after the day is over",
+   "note": "Daily cap reached by 13:30; reset at 14:00; play 14:10-14:20 counts alone.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": 1799694000.0
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799676000.0,
+     "end": 1799677800.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    },
+    {
+     "player_id": "p_alpha",
+     "start": 1799690400.0,
+     "end": 1799692200.0,
+     "played_s": 1800.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    },
+    {
+     "player_id": "p_alpha",
+     "start": 1799694600.0,
+     "end": 1799695200.0,
+     "played_s": 600.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799695500.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 600.0,
+     "session_s": 600.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 3000.0,
+     "session_left_s": 1200.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "unlimited player",
+   "note": "Parent plays 4 hours: counted (one session), never limited.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_parent",
+     "start": 1799679600.0,
+     "end": 1799694000.0,
+     "played_s": 14400.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799694300.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1800.0,
+     "back_at": null,
+     "day_left_s": 3600.0,
+     "session_left_s": 1800.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 14400.0,
+     "session_s": 14400.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "unlimited sessions end at a 20-minute break",
+   "note": "Parent 10:00-11:00, then 11:20-11:30: the 20 min break starts a new session (10 min); 70 min today.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": []
+   },
+   "segments": [
+    {
+     "player_id": "p_parent",
+     "start": 1799679600.0,
+     "end": 1799683200.0,
+     "played_s": 3600.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    },
+    {
+     "player_id": "p_parent",
+     "start": 1799684400.0,
+     "end": 1799685000.0,
+     "played_s": 600.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799685900.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1800.0,
+     "back_at": null,
+     "day_left_s": 3600.0,
+     "session_left_s": 1800.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 4200.0,
+     "session_s": 600.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "two consoles share a session",
+   "note": "Alpha 15:00-15:15 here, 15:20-15:35 on gk3000 (remote_play): one session of 30, wait until 15:55. Bravo 15:00-15:20 on gk3000 only: session cap 20, wait 30 until 15:50.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": [
+     {
+      "key": "d_3000/e_1/7",
+      "device": "gk3000",
+      "player_id": "p_alpha",
+      "start": 1799698800.0,
+      "end": 1799699700.0,
+      "played_s": 900.0,
+      "is_open": false,
+      "game": {
+       "kind": "steam",
+       "id": "1055540",
+       "name": "Other Game"
+      }
+     },
+     {
+      "key": "d_3000/e_1/8",
+      "device": "gk3000",
+      "player_id": "p_bravo",
+      "start": 1799697600.0,
+      "end": 1799698800.0,
+      "played_s": 1200.0,
+      "is_open": false,
+      "game": {
+       "kind": "steam",
+       "id": "1055540",
+       "name": "Other Game"
+      }
+     }
+    ]
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799698500.0,
+     "played_s": 900.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799700000.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 1800.0,
+     "session_s": 1800.0,
+     "availability": "waiting",
+     "left_s": 0.0,
+     "back_at": 1799700900.0,
+     "day_left_s": 1800.0,
+     "session_left_s": 0.0
+    },
+    "p_bravo": {
+     "today_s": 1200.0,
+     "session_s": 1200.0,
+     "availability": "waiting",
+     "left_s": 0.0,
+     "back_at": 1799700600.0,
+     "day_left_s": 1500.0,
+     "session_left_s": 0.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  },
+  {
+   "name": "two consoles overlap",
+   "note": "Alpha 15:00-15:20 here and 15:10-15:25 (open) on gk3000: one session, 20 + 15 = 35 min, wait from 15:25.",
+   "config": {
+    "rev": 1,
+    "day_start": "04:00",
+    "idle_lock_min": 10,
+    "timezone": "America/New_York",
+    "players": [
+     {
+      "id": "p_alpha",
+      "name": "Alpha",
+      "colour": [
+       150,
+       92,
+       200
+      ],
+      "caps": {
+       "session_min": 30,
+       "daily_min": 60,
+       "wait_min": 20
+      },
+      "cartridges": [
+       "a1a1a1a1"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_bravo",
+      "name": "Bravo",
+      "colour": [
+       52,
+       116,
+       206
+      ],
+      "caps": {
+       "session_min": 20,
+       "daily_min": 45,
+       "wait_min": 30
+      },
+      "cartridges": [
+       "b2b2b2b2"
+      ],
+      "reset_at": null
+     },
+     {
+      "id": "p_parent",
+      "name": "Parent",
+      "colour": [
+       200,
+       160,
+       60
+      ],
+      "caps": null,
+      "cartridges": [
+       "c3c3c3c3"
+      ],
+      "reset_at": null
+     }
+    ],
+    "remote_play": [
+     {
+      "key": "d_3000/e_1/9",
+      "device": "gk3000",
+      "player_id": "p_alpha",
+      "start": 1799698200.0,
+      "end": 1799699100.0,
+      "played_s": 900.0,
+      "is_open": true,
+      "game": {
+       "kind": "steam",
+       "id": "1055540",
+       "name": "Other Game"
+      }
+     }
+    ]
+   },
+   "segments": [
+    {
+     "player_id": "p_alpha",
+     "start": 1799697600.0,
+     "end": 1799698800.0,
+     "played_s": 1200.0,
+     "is_open": false,
+     "game": {
+      "kind": "retroarch",
+      "id": "snes/test.sfc",
+      "name": "Test Game"
+     }
+    }
+   ],
+   "now": 1799699400.0,
+   "expected": {
+    "p_alpha": {
+     "today_s": 2100.0,
+     "session_s": 2100.0,
+     "availability": "waiting",
+     "left_s": 0.0,
+     "back_at": 1799700300.0,
+     "day_left_s": 1500.0,
+     "session_left_s": 0.0
+    },
+    "p_bravo": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": 1200.0,
+     "back_at": null,
+     "day_left_s": 2700.0,
+     "session_left_s": 1200.0
+    },
+    "p_parent": {
+     "today_s": 0.0,
+     "session_s": 0.0,
+     "availability": "free",
+     "left_s": null,
+     "back_at": null,
+     "session_left_s": null,
+     "day_left_s": null
+    }
+   }
+  }
+ ]
+}

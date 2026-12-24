@@ -7,6 +7,7 @@ bc extra
 bluez extra
 bluez-utils extra
 btrfs-progs core
+dolphin-emu extra
 dosfstools core
 efibootmgr core
 emulationstation-de repo
@@ -23,6 +24,8 @@ lib32-pipewire multilib
 lib32-vulkan-intel multilib
 libretro-beetle-psx-hw extra
 libretro-core-info extra
+libretro-dolphin extra
+libretro-genesis-plus-gx extra
 libretro-melonds extra
 libretro-mgba extra
 libretro-shaders-slang extra

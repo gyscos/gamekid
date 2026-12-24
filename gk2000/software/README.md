@@ -25,12 +25,19 @@ The scripts in `rootfs/usr/local/bin` each start with what they do. The main one
 
 - `gamekid-pad`: presents the PinSim's encoder as an Xbox 360 pad with the GameKid's button layout.
   Holding Select + Start for 2 s runs `gamekid-quit-game`, which closes whatever game is running.
-- `gamekid-link-roms`: builds ES-DE's game list from `/etc/gamekid/games.conf`.
-- `gamekid-timekeeper`: play time limits per player (`/etc/gamekid/players.toml`, from
-  `players.example.toml`; the real copy, with the names, stays out of git). A player's NFC
-  cartridge unlocks the console; their caps, or taking the cartridge out, lock it again: the game is
-  saved where possible, frozen, and kept for the next player. Not enabled until the reader is in;
-  `gamekid-timekeeper send insert NAME` / `send remove` stand in for the reader when testing.
+  Holding Select + X for 2 s restarts a RetroArch game at its title screen; its in-game saves stay.
+- `gamekid-frontend`: runs ES-DE, and restarts it whenever it exits. Before each start,
+  `gamekid-link-roms` gives ES-DE the current player's games (see "Games" below).
+- `gamekid-timekeeper` (Rust, `timekeeper/`, built by `deploy`): play time limits per player. The
+  players and their caps come from the parents' service (`admin/`, URL and token in
+  `/etc/gamekid/admin.toml`), which also gets the catalog of the console's games (`gamekid-timekeeper
+  catalog` prints it; `/etc/gamekid/systems.toml` says which library folder is which system);
+  `/etc/gamekid/players.toml` (from `players.example.toml`) only holds
+  the settings until a first configuration arrives. A player's NFC cartridge unlocks the console;
+  their caps, or taking the cartridge out, lock it again: the game is saved where possible, frozen,
+  and kept for the next player, unless the parents set the game to close or that player does not see
+  it ([GAME_ACCESS.md](GAME_ACCESS.md)). `gamekid-timekeeper send insert NAME` / `send remove` stand in for
+  the reader when testing.
 - `gamekid-game-run`: ES-DE starts every game through it, in a scope the timekeeper can freeze.
 - `gamekid-scummvm-run`: starts a ScummVM game: in the ScummVM VM if it is on the VM's game disk,
   otherwise from ScummVM's autosave, if there is one. Deleting `~/saves/scummvm/<target>.s00`
@@ -59,8 +66,31 @@ scratch space). It copies what changed, applies it (systemd, udev,
 GameKid itself (for example a setting in an emulator's menu), `./deploy --check gk2000` shows it:
 copy the file back here, or the next deploy reverts it.
 
-Adding a game: add a line to `rootfs/etc/gamekid/games.conf`, deploy, then run `gamekid-link-roms`
-on the GameKid (it restarts ES-DE).
+`tests/test_game_menu.py` tests the scripts around ES-DE's list together with the timekeeper, in a
+sandbox with stand-ins for ES-DE, RetroArch and gamescope.
+
+## Games
+
+The parents enable the games in `gamekid-admin-tui`, for everyone or for some players
+([GAME_ACCESS.md](GAME_ACCESS.md)). To add a game, copy its ROM into the library, and enable it there once the
+console has sent its catalog again (10 minutes at most). A new library folder needs a line in
+`rootfs/etc/gamekid/systems.toml`. A Steam game must be installed first.
+
+| Path on the GameKid | What | Written by |
+|---|---|---|
+| `/games/library` | Every ROM | by hand |
+| `/games/roms/all` | A link or a launcher for each enabled game | `gamekid-timekeeper` |
+| `/var/lib/gamekid/menu/enabled.json` | The same games: names, emulators, artwork | `gamekid-timekeeper` |
+| `/var/lib/gamekid/menu/wanted` | The files of `all` that the current player sees | `gamekid-timekeeper` |
+| `/games/roms/games` | ES-DE's folder: a link to each of those files | `gamekid-link-roms` |
+| `/run/user/1000/gamekid-menu/{shown,ready}` | The list that ES-DE started with, and has drawn | `gamekid-link-roms`, `gamekid-frontend` |
+| `/run/gamekid/lock-screen-up` | Exists while the lock screen covers ES-DE | `gamekid-timekeeper` |
+
+ES-DE reads its folder only when it starts, so another list means a restart (`gamekid-menu-restart`):
+behind the lock screen at a login, or behind the splash at the end of a game.
+
+Until the service says which games are enabled, every player sees the games of
+`/etc/gamekid/games.conf`.
 
 ## Updates
 
@@ -165,12 +195,14 @@ updated, the file matches neither copy: it starts unpatched, with a warning in t
 ## Not in this repository
 
 - Secrets: the Wi-Fi passphrase (`/var/lib/iwd`), the backup repository password
-  (`/etc/rustic/password`; a copy is on freyja), the SSH host keys, the MQTT login that
-  `gamekid-timekeeper` uses for Home Assistant (`/etc/gamekid/mqtt.toml`: host, port, username,
-  password).
+  (`/etc/rustic/password`; a copy is on freyja), the SSH host keys, the console's token
+  for the parents' service (`/etc/gamekid/admin.toml`, from `admin.example.toml`).
 - Game files, BIOS files (`~/.config/retroarch/system`) and saves. Saves are backed up hourly with
   rustic (`backup.timer`), and snapper snapshots `/home` every hour.
 - The ES-DE theme (art-book-next, installed with ES-DE's theme downloader) and the artwork that
-  `gamekid-fetch-media` downloads.
+  `gamekid-fetch-media` downloads. One line of the theme is changed on the console, so that the clock
+  shows above the games: in `theme.xml`, in the `gamelist` view, the scope of `clock` is `view` instead
+  of `none`. Do it again after the theme is installed again or updated.
+  The lock screen shows the same clock in the theme's font, and in its own font if the theme is absent.
 - `etc/fstab` and `etc/kernel/cmdline` are here for reference but not deployed: they hold the
   GameKid's disk UUIDs.

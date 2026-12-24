@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Players{% endblock %}
+{% block content %}
+{% for problem in problems %}<p class="flash error">{{ problem }}</p>{% endfor %}
+
+{% if let Some(waiting) = waiting %}
+<div class="card row">
+  <span>Waiting for <a href="/players/{{ waiting.id }}/wait">{{ waiting.name }}'s cartridge</a> until {{ waiting.until }}.</span>
+  <form method="post" action="/wait/stop" class="inline">
+    <input type="hidden" name="csrf" value="{{ layout.csrf }}"><input type="hidden" name="back" value="/">
+    <button class="secondary">Stop waiting</button>
+  </form>
+</div>
+{% endif %}
+
+{% for card in unknown %}
+<div class="card">
+  <strong>Unknown cartridge <code>{{ card.uid }}</code></strong> <span class="muted">seen {{ card.ago }} on {{ card.console }}</span>
+  <a href="/players/new?cartridge={{ card.uid }}">New player with it</a>
+  {% if !choices.is_empty() %}
+  <form method="post" action="/cartridges/assign" class="row">
+    <input type="hidden" name="csrf" value="{{ layout.csrf }}">
+    <input type="hidden" name="uid" value="{{ card.uid }}">
+    <input type="hidden" name="back" value="/">
+    <select name="player_id" aria-label="Player">{% for choice in choices %}<option value="{{ choice.id }}">{{ choice.name }}</option>{% endfor %}</select>
+    <button>Give it to this player</button>
+  </form>
+  {% endif %}
+</div>
+{% endfor %}
+
+<h1>Players</h1>
+{% for player in players %}
+<div class="card">
+  <h3><span class="swatch" style="background: {{ player.colour }}"></span><a href="/players/{{ player.id }}">{{ player.name }}</a>
+    {% if let Some(console) = player.playing_on %}<span class="muted">playing on {{ console }}</span>{% endif %}</h3>
+  <div>Today: <strong>{{ player.today }}</strong> · {{ player.standing }}</div>
+  <div class="muted">{{ player.caps }} · {% if player.cartridges.is_empty() %}<span class="warn">no cartridge</span>{% else %}{{ player.cartridges.len() }} cartridge(s){% endif %}</div>
+</div>
+{% else %}
+<p>No players yet.</p>
+{% endfor %}
+<p><a href="/players/new">Add a player</a></p>
+
+<h2>Consoles</h2>
+{% for console in consoles %}
+<div class="card">
+  <strong>{{ console.name }}</strong> <span class="muted">last heard {{ console.last_seen }}</span>
+  {% if !console.has_token %}<span class="warn">(revoked)</span>{% endif %}
+  {% for warning in console.warnings %}<div class="warn">{{ warning }}</div>{% endfor %}
+</div>
+{% else %}
+<p>No consoles yet: <a href="/consoles">add one</a>.</p>
+{% endfor %}
+<p class="muted">Standings come from the play that the service holds; a console that is offline may know more.</p>
+{% endblock %}

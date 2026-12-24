@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block content %}
+<h1>Play history</h1>
+<form method="get" action="/history" class="row">
+  <div><label for="player">Player</label>
+  <select id="player" name="player"><option value="">Everyone</option>{% for choice in choices %}<option value="{{ choice.id }}" {% if choice.id == selected %}selected{% endif %}>{{ choice.name }}</option>{% endfor %}</select></div>
+  <div><label for="days">Days</label><input id="days" name="days" type="number" min="1" max="92" value="{{ days }}"></div>
+  <button>Show</button>
+</form>
+{% include "history_days.html" %}
+{% endblock %}

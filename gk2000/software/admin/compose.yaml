@@ -1,0 +1,25 @@
+# TrueNAS custom app "gamekid-admin": the GameKid consoles' parent service (see README.md).
+# The image is built on TrueNAS from this repository (README, "Build"); nothing is pulled.
+# Secrets are files in the secrets directory (owner 568, mode 0400), never in this file.
+# Reached on the LAN at http://truenas.local:30470, like the other TrueNAS apps; HTTPS (Traefik)
+# comes with access from outside the house (README, "HTTPS").
+services:
+  gamekid-admin:
+    image: gamekid-admin:0.4.0
+    pull_policy: never
+    restart: unless-stopped
+    user: "568:568"
+    environment:
+      GAMEKID_PUBLIC_URL: http://truenas.local:30470
+      GAMEKID_ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_password_hash
+      GAMEKID_REPORT_AT: "sun 20:00"
+      # Home Assistant's Mosquitto add-on; remove these three lines to run without MQTT.
+      GAMEKID_MQTT_HOST: homeassistant
+      GAMEKID_MQTT_USERNAME: gamekid-admin
+      GAMEKID_MQTT_PASSWORD_FILE: /run/secrets/mqtt_password
+      RUST_LOG: info
+    volumes:
+      - /mnt/air/vm/gamekid-admin/data:/data
+      - /mnt/air/vm/gamekid-admin/secrets:/run/secrets:ro
+    ports:
+      - "30470:8000"

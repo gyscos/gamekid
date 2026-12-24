@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Waiting for {{ name }}'s cartridge{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="{{ refresh_s }}">{% endblock %}
+{% block content %}
+<h1>Waiting for {{ name }}'s cartridge</h1>
+<div class="card">
+  <p>Put a new cartridge in the slot of a console that is on. It becomes {{ name }}'s as soon as the console reads it.</p>
+  <p class="muted">This page reloads by itself. The wait ends at {{ until }}.</p>
+  <form method="post" action="/wait/stop">
+    <input type="hidden" name="csrf" value="{{ layout.csrf }}">
+    <input type="hidden" name="back" value="/players/{{ id }}">
+    <button class="secondary">Stop waiting</button>
+  </form>
+</div>
+{% endblock %}

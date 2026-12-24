@@ -1,58 +1,150 @@
-#!/bin/bash
-# Rebuilds the single ES-DE system "games" from /etc/gamekid/games.conf: links to the listed games
-# in /games/roms/games (the full library stays in /games/library; a .m3u brings its discs and their .sbi files), one
-# launcher script per Steam or ScummVM game, a gamelist that tells ES-DE which emulator runs each
-# game, and artwork for new games (gamekid-fetch-media).
-# Then restarts ES-DE (gamekid-frontend starts it again).
-set -euo pipefail
-lib=/games/library roms=/games/roms list=/etc/gamekid/games.conf
-gamelist_dir=/home/gamekid/ES-DE/gamelists/games
-declare -A EMULATOR=([snes]=SNES [psx]=PlayStation [gba]="Game Boy Advance" [nds]="Nintendo DS" [steam]=Script [scummvm]=Script)
+#!/usr/bin/env python3
+"""Makes ES-DE's game folder and gamelist match the list that gamekid-timekeeper wants.
 
-xml_escape() { local s=${1//&/&amp;}; s=${s//</&lt;}; printf '%s' "${s//>/&gt;}"; }
-entry() {  # file name, display name, system
-    printf '  <game>\n    <path>./%s</path>\n    <name>%s</name>\n    <altemulator>%s</altemulator>\n  </game>\n' \
-        "$(xml_escape "$1")" "$(xml_escape "$2")" "${EMULATOR[$3]}"
-}
+Usage: gamekid-link-roms
 
-out="$roms/games"
-rm -rf "$roms" && mkdir -p "$out"
-missing=0
-gamelist='<?xml version="1.0"?>\n<gameList>\n'
-while read -r system path; do
-    [[ -z $system || $system == \#* ]] && continue
-    if [[ -z ${EMULATOR[$system]+set} ]]; then echo "unknown system: $system" >&2; missing=1; continue; fi
-    if [[ $system == steam || $system == scummvm ]]; then
-        if [[ $system == steam ]]; then
-            read -r appid title <<<"$path"
-            command="gamekid-steam-run $appid"
-        else
-            read -r target _artwork_appid title <<<"$path"
-            command="gamekid-scummvm-run $target"
-        fi
-        printf '#!/bin/sh\nexec %s\n' "$command" > "$out/$title.sh"
-        chmod 755 "$out/$title.sh"
-        gamelist+=$(entry "$title.sh" "$title" "$system")$'\n'
-        continue
-    fi
-    src="$lib/$path"
-    if [[ ! -e $src ]]; then echo "missing: $path" >&2; missing=1; continue; fi
-    file=$(basename "$src")
-    ln -s "$src" "$out/"
-    gamelist+=$(entry "$file" "$(sed -E 's/ \([^)]*\)//g; s/\.[^.]*$//' <<<"$file")" "$system")$'\n'
-    [[ $src == *.m3u ]] || continue
-    while IFS= read -r disc; do
-        disc=${disc%$'\r'}
-        [[ -z $disc || $disc == \#* ]] && continue
-        ln -s "$(dirname "$src")/$disc" "$out/"
-        sbi="$(dirname "$src")/${disc%.*}.sbi"  # LibCrypt subchannel data, read by the PS1 core
-        [[ -e $sbi ]] && ln -s "$sbi" "$out/"
-    done < "$src"
-done < "$list"
-install -d -o gamekid -g gamekid "$gamelist_dir"
-printf "$gamelist</gameList>\n" > "$gamelist_dir/gamelist.xml"
-chown gamekid:gamekid "$gamelist_dir/gamelist.xml"
-ls "$out"
-gamekid-fetch-media
-pkill -u gamekid -x es-de || true
-exit $missing
+gamekid-frontend runs it as gamekid before each start of ES-DE: ES-DE reads both only when it starts,
+and can write the gamelist until it exits. Run it by hand only while ES-DE is stopped.
+
+The timekeeper keeps every enabled game in /games/roms/all (see timekeeper/src/shelf.rs), and writes
+the names of the files that the current player sees to /var/lib/gamekid/menu/wanted, one per line. Here,
+/games/roms/games gets a link to each of them. Only the links that differ change.
+
+gamelist.xml tells ES-DE each game's name and emulator, and holds what ES-DE adds (play counts,
+favourites...). It gets the enabled games that it lacks, from enabled.json. The other entries stay:
+ES-DE skips the games without a file, and keeps their entries when it saves.
+
+Then the list goes to $XDG_RUNTIME_DIR/gamekid-menu/shown: what ES-DE shows from now on. That file is
+empty if the timekeeper has not written a list yet: the folder then stays as it is.
+"""
+
+import json
+import logging
+import os
+import pathlib
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+ALL_DIR = pathlib.Path("/games/roms/all")
+SHOWN_DIR = pathlib.Path("/games/roms/games")
+MENU_DIR = pathlib.Path("/var/lib/gamekid/menu")
+WANTED_FILE = MENU_DIR / "wanted"
+ENABLED_FILE = MENU_DIR / "enabled.json"
+GAMELIST = pathlib.Path.home() / "ES-DE/gamelists/games/gamelist.xml"
+RUNTIME_DIR = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+SHOWN_FILE = RUNTIME_DIR / "gamekid-menu/shown"
+XML_DECLARATION = '<?xml version="1.0"?>\n'
+XML_DECLARATION_PATTERN = re.compile(r"^\s*<\?xml.*?\?>")
+
+logger = logging.getLogger("gamekid-link-roms")
+
+
+def replace_file(path: pathlib.Path, text: str) -> None:
+    """Writes text to path, whole or not at all: the power can go at any time."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = path.with_name(f"{path.name}.new")
+    with new.open("w", encoding="utf-8") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    new.replace(path)
+
+
+def is_link_to(path: pathlib.Path, target: pathlib.Path) -> bool:
+    return path.is_symlink() and path.readlink() == target
+
+
+def link_games(wanted: list[str]) -> None:
+    """Makes SHOWN_DIR hold a link to each wanted file of ALL_DIR, and nothing else.
+
+    Raises OSError if a file that is not wanted can't be removed. A link that can't be made is only
+    logged: the player then sees fewer games."""
+    targets = {name: ALL_DIR / name for name in wanted if (ALL_DIR / name).exists()}
+    for path in SHOWN_DIR.iterdir():
+        if path.is_dir() and not path.is_symlink():
+            logger.warning("%s is not a game: it stays", path)
+            continue
+        if path.name not in targets or not is_link_to(path=path, target=targets[path.name]):
+            path.unlink()
+    for name, target in targets.items():
+        link = SHOWN_DIR / name
+        if link.is_symlink():
+            continue
+        try:
+            link.symlink_to(target)
+        except OSError:
+            logger.exception("%s is missing", name)
+
+
+def read_gamelist() -> list[ET.Element]:
+    """The top-level elements of gamelist.xml: gameList, and what ES-DE writes next to it. An
+    unreadable file is put aside."""
+    try:
+        text = GAMELIST.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    try:
+        # ES-DE can write several top-level elements, which is not valid XML.
+        return list(ET.fromstring(f"<file>{XML_DECLARATION_PATTERN.sub('', text)}</file>"))
+    except ET.ParseError:
+        aside = GAMELIST.with_name(f"{GAMELIST.name}.unreadable")
+        logger.exception("Making a new gamelist: the unreadable one is now %s", aside)
+        GAMELIST.replace(aside)
+        return []
+
+
+def add_entry(games: ET.Element, file: str, fields: dict[str, str]) -> None:
+    entry = ET.SubElement(games, "game")
+    ET.SubElement(entry, "path").text = f"./{file}"
+    for tag, value in fields.items():
+        ET.SubElement(entry, tag).text = value
+
+
+def update_gamelist() -> None:
+    """Adds the enabled games that gamelist.xml lacks, and hides the discs of the others."""
+    enabled = json.loads(ENABLED_FILE.read_text(encoding="utf-8"))["games"]
+    elements = read_gamelist()
+    games = next((element for element in elements if element.tag == "gameList"), None)
+    if games is None:
+        games = ET.Element("gameList")
+        elements.append(games)
+    known = {entry.findtext("path") for entry in games.iter("game")}
+    is_changed = False
+    for game in enabled:
+        entries = {game["file"]: {"name": game["name"], "altemulator": game["emulator"]}}
+        entries |= {disc: {"hidden": "true"} for disc in game["discs"]}
+        for file, fields in entries.items():
+            if f"./{file}" in known:
+                continue
+            add_entry(games=games, file=file, fields=fields)
+            known.add(f"./{file}")
+            is_changed = True
+    if not is_changed:
+        return
+    for element in elements:
+        ET.indent(element, space="\t")
+        element.tail = "\n"
+    text = "".join(ET.tostring(element, encoding="unicode") for element in elements)
+    replace_file(path=GAMELIST, text=XML_DECLARATION + text)
+
+
+def main() -> int:
+    try:
+        text = WANTED_FILE.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        logger.warning("No list from gamekid-timekeeper yet: the games stay as they are")
+        replace_file(path=SHOWN_FILE, text="")
+        return 0
+    link_games(wanted=text.splitlines())
+    try:
+        update_gamelist()
+    except (OSError, ValueError, KeyError):
+        logger.exception("The gamelist stays as it is")
+    replace_file(path=SHOWN_FILE, text=text)
+    return 0
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
+    sys.exit(main())
