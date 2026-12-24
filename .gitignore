@@ -10,3 +10,7 @@ gk2000/onshape/try_up.json
 gk2000/software/build/
 # Players' names (template: gk2000/software/players.example.toml)
 gk2000/software/rootfs/etc/gamekid/players.toml
+# Rust build output
+gk2000/software/target/
+# Older copies that SolidCraft keeps
+*.sc.bak
