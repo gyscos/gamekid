@@ -110,11 +110,11 @@ def labels() -> list[list[Label]]:
     """Rows of labels, as laid out on the sheet."""
     return [
         [Label(f"{letter}", text_label(letter, LETTER_H_MM)) for letter in "ABXY"],
-        [Label("column 1, top", text_label("L", LETTER_H_MM)), Label("column 3, top", text_label("R", LETTER_H_MM)),
+        [Label("column 3, top", text_label("L", LETTER_H_MM)), Label("column 3, bottom", text_label("R", LETTER_H_MM)),
          Label("left flipper", text_label("L2", PAIR_H_MM)), Label("right flipper", text_label("R2", PAIR_H_MM))],
         [Label("Start", play_icon()), Label("Select", view_icon()),
-         Label("col. 1 top: save (alt.)", tray_arrow(is_up=False)),
-         Label("col. 3 top: load (alt.)", tray_arrow(is_up=True))],
+         Label("col. 3 top: save (alt.)", tray_arrow(is_up=False)),
+         Label("col. 3 bottom: load (alt.)", tray_arrow(is_up=True))],
     ]
 
 
