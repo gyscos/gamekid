@@ -8,7 +8,9 @@ programs only see the virtual pad. Its Z axis is not wired and jitters, so it is
 
 The stick has the encoder's 4 switches, and an analog sensor on its own USB board (gamekid_stick.py).
 Games that can use an analog stick get the sensor's position (is_analog_game: Steam, GameCube,
-ScummVM). ES-DE and the 2D games keep the switches' clean directions, as does everything while the
+ScummVM, and the PS1 games whose RetroArch remap selects a DualShock). ES-DE and the 2D games get the
+8 directions of a d-pad, from the sensor too: the round gate leaves hardly any travel to close two
+switches at once, so the switches rarely give a diagonal. Everything gets the switches while the
 sensor doesn't work or isn't calibrated (gamekid-stick-calibrate).
 
 Holding Select + Start for QUIT_HOLD_S closes the running game (QUIT_COMMAND), so any game can be
@@ -72,7 +74,7 @@ from evdev import AbsInfo, UInput
 from evdev import ecodes as e
 
 sys.path.append("/usr/local/lib/gamekid")
-from gamekid_stick import CALIBRATION_FILE, CENTRE, AnalogStick, Calibration, Point
+from gamekid_stick import CALIBRATION_FILE, CENTRE, AnalogStick, Calibration, EightWay, Point
 
 ENCODER_VENDOR = 0x0079
 ENCODER_PRODUCT = 0x0006
@@ -164,8 +166,11 @@ SCREENSAVER_DISMISS_KEY = e.KEY_LEFTSHIFT  # unmapped in ES-DE, harmless if a ga
 GAME_SCOPE = "gamekid-game.scope"  # ES-DE's game
 STEAM_GAME_SCOPES = "app-steam-app*.scope"
 GAME_SCOPES = (GAME_SCOPE, STEAM_GAME_SCOPES)  # as in gamekid-timekeeper
-ANALOG_CORE = b"dolphin_libretro"  # in RetroArch's command line
-STICK_SOURCE_RECHECK_S = 1.0  # looking for the running game takes a few ms
+GAMECUBE_CORE = "dolphin_libretro"  # in RetroArch's command line
+PS1_CORE = "mednafen_psx_hw_libretro"
+PS1_REMAPS = Path("/home/gamekid/.config/retroarch/config/remaps/Beetle PSX HW")  # <ROM name>.rmp
+DUALSHOCK_REMAP = 'input_libretro_device_p1 = "517"'  # its line that plugs in a DualShock, in analog mode
+STICK_MODE_RECHECK_S = 1.0  # looking for the running game takes a few ms
 
 logger = logging.getLogger("gamekid-pad")
 
@@ -193,13 +198,28 @@ def scope_processes(app_slice: Path, pattern: str) -> Iterator[Path]:
         yield from (Path("/proc") / pid for pid in pids)
 
 
+def is_dualshock_game(rom: Path) -> bool:
+    """Whether RetroArch plugs a DualShock into the PS1 for this game."""
+    try:
+        return DUALSHOCK_REMAP in (PS1_REMAPS / f"{rom.stem}.rmp").read_text().splitlines()
+    except FileNotFoundError:
+        return False
+
+
+def is_analog_retroarch(command: Sequence[str]) -> bool:
+    """Whether a command line is RetroArch's with a game that can use an analog stick."""
+    if any(GAMECUBE_CORE in argument for argument in command):
+        return True
+    return any(PS1_CORE in argument for argument in command) and is_dualshock_game(Path(command[-1]))
+
+
 def is_analog_game(app_slice: Path) -> bool:
     """Whether a game runs that can use an analog stick."""
     if any(scope_processes(app_slice, STEAM_GAME_SCOPES)):
         return True
     for process in scope_processes(app_slice, GAME_SCOPE):
         try:
-            if ANALOG_CORE in (process / "cmdline").read_bytes():
+            if is_analog_retroarch(os.fsdecode((process / "cmdline").read_bytes()).rstrip("\0").split("\0")):
                 return True
             if (process / "comm").read_text().strip() in SCUMMVM_PROCESSES:
                 return True
@@ -374,23 +394,25 @@ def stick_value(value: float) -> int:
     return round(value * (STICK_MAX if value > 0 else -STICK_MIN))
 
 
-class StickSource(enum.Enum):
-    SWITCHES = enum.auto()
-    SENSOR = enum.auto()
+class StickMode(enum.Enum):
+    DIRECTIONS = enum.auto()  # the 8 of a d-pad
+    ANALOG = enum.auto()
 
 
 class LeftStick:
-    """The virtual pad's left stick, from the encoder's switches or the analog sensor. The source is
-    chosen each time that the stick leaves its centre."""
+    """The virtual pad's left stick, from the analog sensor, or from the encoder's switches when the sensor
+    doesn't work. The mode is chosen each time that the stick leaves its centre."""
 
     def __init__(self, pad: UInput, analog: AnalogStick | None, is_analog_wanted: Callable[[], bool]) -> None:
         self.pad = pad
         self.analog = analog
         self.is_analog_wanted = is_analog_wanted
         self.switches = CENTRE
-        self.source = StickSource.SWITCHES
-        self.is_source_chosen = False  # for this push
-        self.next_source_check = 0.0
+        self.eight_way = EightWay()
+        self.positions = {mode: CENTRE for mode in StickMode}
+        self.mode = StickMode.DIRECTIONS
+        self.is_mode_chosen = False  # for this push
+        self.next_mode_check = 0.0
         self.written = {axis: 0 for axis in STICK.values()}
         self.is_blocked = False  # after a release, until the stick is let go
 
@@ -404,31 +426,34 @@ class LeftStick:
         value = switch_value(encoder_value)
         self.switches = self.switches._replace(**{"x" if encoder_axis == e.ABS_X else "y": value})
 
-    def position(self, source: StickSource) -> Point:
-        """The stick as a source sees it: the switches when the sensor doesn't work."""
-        output = self.analog.output() if self.analog and source == StickSource.SENSOR else None
-        return self.switches if output is None else output
+    def read_positions(self) -> None:
+        output = self.analog.output() if self.analog else None
+        if output is None:
+            self.positions = {mode: self.switches for mode in StickMode}
+        else:
+            self.positions = {StickMode.DIRECTIONS: self.eight_way.update(output), StickMode.ANALOG: output}
 
     def update(self) -> bool:
         """Writes the stick's position to the pad if it changed. Returns whether it is pushed."""
+        self.read_positions()
         if self.is_blocked:
-            if self.switches != CENTRE or self.position(self.source) != CENTRE:
+            if self.switches != CENTRE or self.positions[self.mode] != CENTRE:
                 return False
             self.is_blocked = False
-        if all(self.position(source) == CENTRE for source in StickSource):
-            self.is_source_chosen = False
-        elif not self.is_source_chosen or self.position(self.source) == CENTRE:
-            self.choose_source()
-        position = self.position(self.source)
+        if all(position == CENTRE for position in self.positions.values()):
+            self.is_mode_chosen = False
+        elif not self.is_mode_chosen or self.positions[self.mode] == CENTRE:
+            self.choose_mode()
+        position = self.positions[self.mode]
         self.write(position)
         return position != CENTRE
 
-    def choose_source(self) -> None:
+    def choose_mode(self) -> None:
         now = time.monotonic()
-        if now >= self.next_source_check:
-            self.next_source_check = now + STICK_SOURCE_RECHECK_S
-            self.source = StickSource.SENSOR if self.is_analog_wanted() else StickSource.SWITCHES
-        self.is_source_chosen = True
+        if now >= self.next_mode_check:
+            self.next_mode_check = now + STICK_MODE_RECHECK_S
+            self.mode = StickMode.ANALOG if self.is_analog_wanted() else StickMode.DIRECTIONS
+        self.is_mode_chosen = True
 
     def release(self) -> None:
         """Centres the pad's stick until the player lets go of the real one."""

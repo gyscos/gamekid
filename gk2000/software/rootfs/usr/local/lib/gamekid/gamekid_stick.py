@@ -258,6 +258,33 @@ class StickFilter:
         return Point(x * scale, y * scale)
 
 
+DIRECTION_ON = 0.5  # of the output, to give a direction
+DIRECTION_OFF = 0.35  # of the output, to stop giving it
+DIRECTION_ANGLE = math.tau / 8
+DIRECTION_OVERLAP = math.radians(5)  # past the border to the next direction before it changes
+
+
+class EightWay:
+    """Turns the stick's outputs into the 8 directions of a d-pad, each axis -1, 0 or 1."""
+
+    def __init__(self) -> None:
+        self.direction: int | None = None  # in steps of DIRECTION_ANGLE from the right, turning down
+
+    def update(self, output: Point) -> Point:
+        if math.hypot(*output) < (DIRECTION_ON if self.direction is None else DIRECTION_OFF):
+            self.direction = None
+            return CENTRE
+        angle = math.atan2(output.y, output.x)
+        if self.direction is None or self.angle_from(angle) > DIRECTION_ANGLE / 2 + DIRECTION_OVERLAP:
+            self.direction = round(angle / DIRECTION_ANGLE)
+        held = self.direction * DIRECTION_ANGLE
+        return Point(round(math.cos(held)), round(math.sin(held)))
+
+    def angle_from(self, angle: float) -> float:
+        """Between an angle and the current direction."""
+        return abs(math.remainder(angle - self.direction * DIRECTION_ANGLE, math.tau))
+
+
 def find_board() -> Path | None:
     for device in Path("/sys/class/hidraw").glob("*"):
         try:

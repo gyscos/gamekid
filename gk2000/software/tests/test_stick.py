@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of the analog stick: gamekid_stick.py on fields recorded from the real stick, and
-gamekid-pad's choice between its switches and its sensor.
+what gamekid-pad makes of it for each kind of game.
 
 Usage: test_stick.py [TEST...]   (needs python-evdev)
 
@@ -25,7 +25,7 @@ RECORDINGS = SOFTWARE / "tests/stick"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SOFTWARE / "rootfs/usr/local/lib/gamekid"))
 import gamekid_stick as stick  # noqa: E402
-from gamekid_stick import CENTRE, Calibration, DirectedField, Field, Point, StickFilter  # noqa: E402
+from gamekid_stick import CENTRE, Calibration, DirectedField, EightWay, Field, Point, StickFilter  # noqa: E402
 
 # The circle that the stick drew in each recording (the sensor was taken off between them).
 CALIBRATIONS = {
@@ -173,6 +173,53 @@ class Filtering(unittest.TestCase):
         self.assertEqual(outputs, {CENTRE})
 
 
+class EightDirections(unittest.TestCase):
+    @staticmethod
+    def pushed(angle_deg: float, length: float = 1.0) -> Point:
+        return Point(length * math.cos(math.radians(angle_deg)), length * math.sin(math.radians(angle_deg)))
+
+    def test_each_direction_gets_an_eighth_of_the_circle(self) -> None:
+        directions = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+        for i, direction in enumerate(directions):
+            for offset_deg in (-22, 0, 22):
+                self.assertEqual(EightWay().update(self.pushed(45 * i + offset_deg)), direction)
+
+    def test_a_stick_near_a_border_keeps_its_direction(self) -> None:
+        eight_way = EightWay()
+        self.assertEqual(eight_way.update(self.pushed(180)), (-1, 0))
+        self.assertEqual(eight_way.update(self.pushed(-154)), (-1, 0))
+        self.assertEqual(eight_way.update(self.pushed(-151)), (-1, -1))
+        self.assertEqual(eight_way.update(self.pushed(-161)), (-1, -1))
+        self.assertEqual(eight_way.update(self.pushed(-164)), (-1, 0))
+
+    def test_it_lets_go_nearer_to_the_centre_than_it_starts(self) -> None:
+        eight_way = EightWay()
+        lengths = (0.45, 0.55, 0.45, 0.3, 0.45)
+        self.assertEqual([eight_way.update(self.pushed(0, length)) for length in lengths],
+                         [CENTRE, (1, 0), (1, 0), CENTRE, CENTRE])
+
+    def test_a_circle_with_the_real_stick_goes_through_all_directions_in_order(self) -> None:
+        for start_s, end_s in CIRCLES_S:
+            eight_way = EightWay()
+            changes: list[Point] = []
+            for step in play("held-tilts"):
+                direction = eight_way.update(step.output)
+                if start_s + 0.3 <= step.time_s <= end_s - 0.3 and direction not in changes[-1:]:
+                    changes.append(direction)
+            self.assertEqual(len(set(changes)), 8)
+            for before, after in zip(changes, changes[1:]):
+                self.assertEqual(math.dist(before, after), 1)  # to a neighbour, never through the centre
+
+    def test_a_released_stick_gives_no_opposite_direction(self) -> None:
+        eight_way = EightWay()
+        previous = CENTRE
+        for step in play("releases"):
+            direction = eight_way.update(step.output)
+            if direction != CENTRE and previous != CENTRE:
+                self.assertLess(math.dist(direction, previous), 2, f"at {step.time_s:.2f} s")
+            previous = direction
+
+
 class FakePad:
     def __init__(self) -> None:
         self.axes = {e.ABS_X: 0, e.ABS_Y: 0}
@@ -195,7 +242,7 @@ class FakeAnalog:
         return self.value
 
 
-class ChoosingTheSource(unittest.TestCase):
+class ChoosingTheMode(unittest.TestCase):
     pad_module = load_pad()
 
     def setUp(self) -> None:
@@ -205,19 +252,29 @@ class ChoosingTheSource(unittest.TestCase):
 
     def start_game(self, is_analog: bool) -> None:
         self.is_analog_game = is_analog
-        self.stick.next_source_check = 0  # the last look for a game is long ago
+        self.stick.next_mode_check = 0  # the last look for a game is long ago
 
     def push(self, switch: int, sensor: float | None) -> None:
         self.stick.set_switch(e.ABS_X, {-1: 0, 0: 127, 1: 255}[switch])
         self.analog.value = None if sensor is None else Point(sensor, 0.0)
         self.stick.update()
 
-    def test_a_2d_game_gets_the_switches(self) -> None:
+    def test_a_2d_game_gets_full_directions(self) -> None:
         self.push(0, 0.3)
         self.assertEqual(self.pad.stick(), (0, 0))
         self.push(1, 0.6)
         self.assertEqual(self.pad.stick(), (32767, 0))
         self.push(-1, -0.6)
+        self.assertEqual(self.pad.stick(), (-32768, 0))
+
+    def test_a_2d_game_gets_a_diagonal_that_closes_one_switch(self) -> None:
+        self.stick.set_switch(e.ABS_X, 255)
+        self.analog.value = Point(0.7, -0.6)
+        self.stick.update()
+        self.assertEqual(self.pad.stick(), (32767, -32768))
+
+    def test_without_the_sensor_a_2d_game_gets_the_switches(self) -> None:
+        self.push(-1, None)
         self.assertEqual(self.pad.stick(), (-32768, 0))
 
     def test_an_analog_game_gets_the_sensor(self) -> None:
@@ -229,7 +286,7 @@ class ChoosingTheSource(unittest.TestCase):
         self.push(0, 0.0)
         self.assertEqual(self.pad.stick(), (0, 0))
 
-    def test_the_menu_after_an_analog_game_gets_the_switches_again(self) -> None:
+    def test_the_menu_after_an_analog_game_gets_directions_again(self) -> None:
         self.start_game(is_analog=True)
         self.push(0, 0.25)
         self.push(0, 0.0)
@@ -251,6 +308,24 @@ class ChoosingTheSource(unittest.TestCase):
         self.push(0, 0.0)
         self.push(1, 1.0)
         self.assertEqual(self.pad.stick(), (32767, 0))
+
+
+class ChoosingAnalogGames(unittest.TestCase):
+    PS1 = ["/usr/bin/retroarch", "-L", "/usr/lib/libretro/mednafen_psx_hw_libretro.so"]
+
+    def setUp(self) -> None:
+        self.pad_module = load_pad()
+        self.pad_module.PS1_REMAPS = SOFTWARE / "rootfs" / self.pad_module.PS1_REMAPS.relative_to("/")
+
+    def test_a_ps1_game_is_analog_with_a_dualshock_remap(self) -> None:
+        is_analog = self.pad_module.is_analog_retroarch
+        self.assertTrue(is_analog([*self.PS1, "/games/roms/games/Spyro the Dragon (Europe).m3u"]))
+        self.assertFalse(is_analog([*self.PS1, "/games/roms/games/Another Game.m3u"]))
+
+    def test_the_other_cores(self) -> None:
+        is_analog = self.pad_module.is_analog_retroarch
+        self.assertTrue(is_analog(["retroarch", "-L", "/usr/lib/libretro/dolphin_libretro.so", "a.rvz"]))
+        self.assertFalse(is_analog(["retroarch", "-L", "/usr/lib/libretro/snes9x_libretro.so", "a.sfc"]))
 
 
 if __name__ == "__main__":

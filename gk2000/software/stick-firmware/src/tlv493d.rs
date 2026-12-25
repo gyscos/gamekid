@@ -1,30 +1,40 @@
-//! Infineon TLV493D-A1B6 3D Hall sensor (Adafruit 4366 breakout), run in master-controlled mode:
-//! every read of the data registers starts the next measurement.
+//! Infineon TLV493D-A1B6 3D Hall sensor (Adafruit 4366 breakout), run in low-power mode: it
+//! starts a measurement every 12 ms by itself. The two faster modes (fast, master-controlled) can hang the
+//! sensor's ADC (user manual, section 5.5), and master-controlled mode did.
 //!
-//! Register layout from the TLV493D-A1B6 user manual; the set-up follows Adafruit's
-//! `CircuitPython` driver (`adafruit_tlv493d`), which is known to work on this board.
+//! Register layout from the TLV493D-A1B6 user manual.
 
 use embedded_hal::i2c::I2c;
 
 /// 7-bit I2C address when SDA is high at power-up, as the breakout's pull-up makes it.
 pub const ADDRESS: u8 = 0x5E;
+/// 7-bit I2C address when SDA is low while the sensor starts. After a reset over I2C this is a matter of
+/// timing: the stop condition pulls SDA low within the 200 us in which the sensor looks at it.
+pub const LOW_ADDRESS: u8 = 0x1F;
+
+/// The I2C general call: the sensor resets when it is addressed, whatever its state.
+pub const GENERAL_CALL: u8 = 0x00;
+/// Keeps SDA high for as long as one byte can after the reset, towards `ADDRESS`.
+const RESET_PAYLOAD: u8 = 0xFF;
 
 /// All readable registers: data (0-6) and factory settings (7-9).
 const ALL_REGISTERS_LEN: usize = 10;
-/// Data registers up to the low temperature bits (register 6). The sensor starts the next measurement
-/// only when this last one is read too.
+/// Data registers up to the low temperature bits (register 6).
 const DATA_LEN: usize = 7;
+/// Holds the high temperature bits, the frame counter (bits 3:2) and the channel being measured (1:0).
+const FRAME_REGISTER: usize = 3;
 
 /// Write register 1 (MOD1): parity bit, completed so the 32 written bits have odd parity.
 const MOD1_PARITY: u8 = 0x80;
 /// MOD1 bits 4:3 are reserved and must be written back as read from register 7.
 const MOD1_FACTORY_MASK: u8 = 0x18;
-/// MOD1 FAST and LOW together select master-controlled mode.
-const MOD1_FAST: u8 = 0x02;
+/// MOD1 LOW without FAST selects low-power mode.
 const MOD1_LOW_POWER: u8 = 0x01;
 /// MOD2 (write register 3) bits 4:0 are reserved and must be written back as read from register 9.
-/// Its other bits stay 0: temperature measured, parity test off.
+/// Bits 7 and 5 stay 0: temperature measured, parity test off.
 const MOD2_FACTORY_MASK: u8 = 0x1F;
+/// Low-power mode measures every 12 ms instead of every 100 ms.
+const MOD2_SHORT_PERIOD: u8 = 0x40;
 
 /// One field sample in sensor steps of 0.098 mT: 12-bit signed, -2048..=2047 on each axis.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -45,48 +55,71 @@ pub enum Sample {
 
 pub struct Tlv493d<I> {
     i2c: I,
-    /// Frame counter (0-3) of the last fresh sample; `None` until the first one after `configure`.
+    /// Where the sensor answered last.
+    address: u8,
+    /// Frame counter (0-3) of the last fresh sample, or as `configure` found it: a measurement is only
+    /// fresh once the counter moves. `None` before the first of either.
     frame: Option<u8>,
 }
 
 impl<I: I2c> Tlv493d<I> {
     pub fn new(i2c: I) -> Self {
-        Self { i2c, frame: None }
+        Self {
+            i2c,
+            address: ADDRESS,
+            frame: None,
+        }
     }
 
-    /// Puts the sensor in master-controlled mode. Needed after power-up and to recover a sensor
-    /// whose frame counter stopped.
+    /// Resets the sensor through the general call. This is the user manual's cure for a hung ADC (section
+    /// 5.5: the frame counter stops), which `configure` alone doesn't clear.
+    /// The sensor needs 200 us before `configure`.
+    ///
+    /// A missing sensor goes unreported: a resetting one may not acknowledge either. `configure` tells.
+    pub fn reset(&mut self) {
+        let _ = self.i2c.write(GENERAL_CALL, &[RESET_PAYLOAD]);
+    }
+
+    /// Finds the sensor at one of its two addresses and puts it in low-power mode. Needed after
+    /// power-up and after `reset`.
     ///
     /// # Errors
     ///
     /// The bus error when the sensor does not answer.
     pub fn configure(&mut self) -> Result<(), I::Error> {
         let mut registers = [0u8; ALL_REGISTERS_LEN];
-        self.i2c.read(ADDRESS, &mut registers)?;
+        if self.i2c.read(self.address, &mut registers).is_err() {
+            self.address = if self.address == ADDRESS {
+                LOW_ADDRESS
+            } else {
+                ADDRESS
+            };
+            self.i2c.read(self.address, &mut registers)?;
+        }
         let mut mode = [
             0x00,
-            (registers[7] & MOD1_FACTORY_MASK) | MOD1_FAST | MOD1_LOW_POWER,
+            (registers[7] & MOD1_FACTORY_MASK) | MOD1_LOW_POWER,
             registers[8],
-            registers[9] & MOD2_FACTORY_MASK,
+            (registers[9] & MOD2_FACTORY_MASK) | MOD2_SHORT_PERIOD,
         ];
         if has_even_parity(&mode) {
             mode[1] |= MOD1_PARITY;
         }
-        self.i2c.write(ADDRESS, &mode)?;
-        self.frame = None;
+        self.i2c.write(self.address, &mode)?;
+        self.frame = Some(frame_counter(registers[FRAME_REGISTER]));
         Ok(())
     }
 
-    /// Reads the latest measurement, which also starts the next one.
+    /// Reads the latest measurement.
     ///
     /// # Errors
     ///
     /// The bus error when the sensor does not answer.
     pub fn read(&mut self) -> Result<Sample, I::Error> {
         let mut data = [0u8; DATA_LEN];
-        self.i2c.read(ADDRESS, &mut data)?;
-        let frame = (data[3] >> 2) & 0b11;
-        let channel = data[3] & 0b11;
+        self.i2c.read(self.address, &mut data)?;
+        let frame = frame_counter(data[FRAME_REGISTER]);
+        let channel = data[FRAME_REGISTER] & 0b11;
         if channel != 0 || self.frame == Some(frame) {
             return Ok(Sample::Repeated);
         }
@@ -97,6 +130,10 @@ impl<I: I2c> Tlv493d<I> {
             z: signed_12_bit(data[2], data[5] & 0x0F),
         }))
     }
+}
+
+fn frame_counter(register: u8) -> u8 {
+    (register >> 2) & 0b11
 }
 
 fn has_even_parity(bytes: &[u8]) -> bool {
@@ -147,7 +184,7 @@ mod tests {
     fn configure_transactions() -> [Transaction; 2] {
         [
             Transaction::read(ADDRESS, all_registers()),
-            Transaction::write(ADDRESS, vec![0x00, 0x9B, 0x34, 0x07]),
+            Transaction::write(ADDRESS, vec![0x00, 0x99, 0x34, 0x47]),
         ]
     }
 
@@ -158,20 +195,40 @@ mod tests {
     };
 
     #[test]
-    fn configure_writes_master_controlled_mode_with_odd_parity() {
+    fn configure_writes_low_power_mode_with_odd_parity() {
         let mut i2c = Mock::new(&configure_transactions());
         Tlv493d::new(i2c.clone()).configure().unwrap();
         i2c.done();
-        // MOD1 0x9B: parity, factory bits 4:3 from register 7, FAST and LOW. MOD2 keeps register 9's
+        // MOD1 0x99: parity, factory bits 4:3 from register 7, and LOW. MOD2: the 12 ms period, and register 9's
         // bits 4:0 only.
-        assert!(!has_even_parity(&[0x00, 0x9B, 0x34, 0x07]));
+        assert!(!has_even_parity(&[0x00, 0x99, 0x34, 0x47]));
     }
 
     #[test]
     fn configure_reports_a_missing_sensor() {
-        let mut i2c =
-            Mock::new(&[Transaction::read(ADDRESS, all_registers()).with_error(ErrorKind::Other)]);
+        let mut i2c = Mock::new(&[
+            Transaction::read(ADDRESS, all_registers()).with_error(ErrorKind::Other),
+            Transaction::read(LOW_ADDRESS, all_registers()).with_error(ErrorKind::Other),
+        ]);
         assert_eq!(Tlv493d::new(i2c.clone()).configure(), Err(ErrorKind::Other));
+        i2c.done();
+    }
+
+    #[test]
+    fn configure_follows_the_sensor_to_its_other_address() {
+        let mut i2c = Mock::new(&[
+            Transaction::read(ADDRESS, all_registers()).with_error(ErrorKind::Other),
+            Transaction::read(LOW_ADDRESS, all_registers()),
+            Transaction::write(LOW_ADDRESS, vec![0x00, 0x99, 0x34, 0x47]),
+            Transaction::read(LOW_ADDRESS, data(FIELD, 1)),
+            Transaction::read(LOW_ADDRESS, all_registers()).with_error(ErrorKind::Other),
+            Transaction::read(ADDRESS, all_registers()),
+            Transaction::write(ADDRESS, vec![0x00, 0x99, 0x34, 0x47]),
+        ]);
+        let mut sensor = Tlv493d::new(i2c.clone());
+        sensor.configure().unwrap();
+        assert_eq!(sensor.read(), Ok(Sample::Fresh(FIELD)));
+        sensor.configure().unwrap();
         i2c.done();
     }
 
@@ -229,15 +286,31 @@ mod tests {
     }
 
     #[test]
-    fn configure_accepts_the_same_frame_again() {
-        let mut expectations = vec![Transaction::read(ADDRESS, data(FIELD, 2))];
-        expectations.extend(configure_transactions());
-        expectations.push(Transaction::read(ADDRESS, data(FIELD, 2)));
-        let mut i2c = Mock::new(&expectations);
+    fn a_hung_sensor_stays_repeated_after_configure() {
+        let mut registers = data(FIELD, 2);
+        registers.extend(FACTORY);
+        let mut i2c = Mock::new(&[
+            Transaction::read(ADDRESS, data(FIELD, 2)),
+            Transaction::read(ADDRESS, registers),
+            Transaction::write(ADDRESS, vec![0x00, 0x99, 0x34, 0x47]),
+            Transaction::read(ADDRESS, data(FIELD, 2)),
+        ]);
         let mut sensor = Tlv493d::new(i2c.clone());
         assert_eq!(sensor.read(), Ok(Sample::Fresh(FIELD)));
         sensor.configure().unwrap();
-        assert_eq!(sensor.read(), Ok(Sample::Fresh(FIELD)));
+        assert_eq!(sensor.read(), Ok(Sample::Repeated));
+        i2c.done();
+    }
+
+    #[test]
+    fn reset_is_a_general_call_and_may_go_unacknowledged() {
+        let mut i2c = Mock::new(&[
+            Transaction::write(GENERAL_CALL, vec![0xFF]),
+            Transaction::write(GENERAL_CALL, vec![0xFF]).with_error(ErrorKind::Other),
+        ]);
+        let mut sensor = Tlv493d::new(i2c.clone());
+        sensor.reset();
+        sensor.reset();
         i2c.done();
     }
 }

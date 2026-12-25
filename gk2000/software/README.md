@@ -25,7 +25,8 @@ The scripts in `rootfs/usr/local/bin` each start with what they do. The main one
 
 - `gamekid-pad`: presents the PinSim's encoder as an Xbox 360 pad with the GameKid's button layout.
   Games that can use it get the analog stick (sensor board: `stick-firmware`, calibrated with
-  `gamekid-stick-calibrate`), the others the stick's switches.
+  `gamekid-stick-calibrate`), the others 8 clean directions from the same sensor. A PS1 game counts as
+  analog when its RetroArch remap selects a DualShock (`config/remaps/Beetle PSX HW/<ROM name>.rmp`).
   Holding Select + Start for 2 s runs `gamekid-quit-game`, which closes whatever game is running.
   Holding Select + X for 2 s restarts a RetroArch game at its title screen; its in-game saves stay.
 - `gamekid-frontend`: runs ES-DE, and restarts it whenever it exits. Before each start,

@@ -19,10 +19,22 @@ pub struct Reading {
     pub status: Status,
 }
 
+/// Where the sensor is on its way to measuring.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    /// Just powered up, in an unknown state.
+    Unknown,
+    /// Reset during the previous sample: the sample period is more than it needs to come back.
+    Reset,
+    /// Set up, but without a measurement so far.
+    Configured,
+    Measuring,
+}
+
 /// The sensor and its recovery state between samples.
 pub struct Stick<I> {
     sensor: Tlv493d<I>,
-    is_configured: bool,
+    state: State,
     /// The last fresh field, reported again while the sensor is stale or missing.
     field: Field,
     last_fresh: Instant,
@@ -32,37 +44,46 @@ impl<I: I2c> Stick<I> {
     pub fn new(sensor: Tlv493d<I>, now: Instant) -> Self {
         Self {
             sensor,
-            is_configured: false,
+            state: State::Unknown,
             field: Field::default(),
             last_fresh: now,
         }
     }
 
-    /// Reads the sensor once, setting it up again first if it was lost or stalled.
+    /// Reads the sensor once, or takes the next step to get it measuring: a reset when it was lost or
+    /// stalled, and its set-up one sample later. Samples must be at least 200 us apart.
     pub fn sample(&mut self, now: Instant) -> Reading {
-        if !self.is_configured {
+        if self.state == State::Unknown {
+            return self.restart(Status::Stale);
+        }
+        if self.state == State::Reset {
             if self.sensor.configure().is_err() {
-                return self.reading(Status::NoSensor);
+                return self.restart(Status::NoSensor);
             }
-            self.is_configured = true;
+            self.state = State::Configured;
             self.last_fresh = now;
         }
         match self.sensor.read() {
-            Err(_) => {
-                self.is_configured = false;
-                self.reading(Status::NoSensor)
-            }
+            Err(_) => self.restart(Status::NoSensor),
             Ok(Sample::Fresh(field)) => {
+                self.state = State::Measuring;
                 self.field = field;
                 self.last_fresh = now;
                 self.reading(Status::Ok)
             }
             Ok(Sample::Repeated) if now - self.last_fresh > STALE_AFTER => {
-                self.is_configured = false;
-                self.reading(Status::Stale)
+                self.restart(Status::Stale)
             }
-            Ok(Sample::Repeated) => self.reading(Status::Ok),
+            Ok(Sample::Repeated) if self.state == State::Measuring => self.reading(Status::Ok),
+            Ok(Sample::Repeated) => self.reading(Status::Stale),
         }
+    }
+
+    /// Resets the sensor, and reports why.
+    fn restart(&mut self, status: Status) -> Reading {
+        self.sensor.reset();
+        self.state = State::Reset;
+        self.reading(status)
     }
 
     fn reading(&self, status: Status) -> Reading {
@@ -76,7 +97,7 @@ impl<I: I2c> Stick<I> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tlv493d::ADDRESS;
+    use crate::tlv493d::{ADDRESS, GENERAL_CALL, LOW_ADDRESS};
     use embedded_hal::i2c::ErrorKind;
     use embedded_hal_mock::eh1::i2c::{Mock, Transaction};
 
@@ -96,35 +117,50 @@ mod tests {
         Instant::from_ticks(ms * 1000)
     }
 
-    /// Set-up of a sensor whose factory bits are all clear: MOD1 is FAST and LOW plus the parity
-    /// bit, which makes the bit count odd.
+    fn reset() -> Transaction {
+        Transaction::write(GENERAL_CALL, vec![0xFF])
+    }
+
+    /// Set-up of a sensor whose registers are all clear (frame counter 0): MOD1 is LOW plus the
+    /// parity bit, which makes the bit count odd, and MOD2 the 12 ms period.
     fn configure() -> [Transaction; 2] {
         [
             Transaction::read(ADDRESS, vec![0; 10]),
-            Transaction::write(ADDRESS, vec![0x00, 0x83, 0x00, 0x00]),
+            Transaction::write(ADDRESS, vec![0x00, 0x81, 0x00, 0x40]),
         ]
     }
 
-    fn configure_failing() -> Transaction {
-        Transaction::read(ADDRESS, vec![0; 10]).with_error(ErrorKind::Other)
+    /// No answer at either address, whichever is tried first.
+    fn configure_failing(first: u8, second: u8) -> [Transaction; 2] {
+        [first, second]
+            .map(|address| Transaction::read(address, vec![0; 10]).with_error(ErrorKind::Other))
     }
 
-    fn read(field: Field, frame: u8) -> Transaction {
+    fn registers(field: Field, frame: u8) -> Vec<u8> {
         let [x_high, x_low] = (field.x << 4).to_be_bytes();
         let [y_high, y_low] = (field.y << 4).to_be_bytes();
         let [z_high, z_low] = (field.z << 4).to_be_bytes();
-        Transaction::read(
-            ADDRESS,
-            vec![
-                x_high,
-                y_high,
-                z_high,
-                frame << 2,
-                x_low | (y_low >> 4),
-                z_low >> 4,
-                0,
-            ],
-        )
+        vec![
+            x_high,
+            y_high,
+            z_high,
+            frame << 2,
+            x_low | (y_low >> 4),
+            z_low >> 4,
+            0,
+        ]
+    }
+
+    fn read(field: Field, frame: u8) -> Transaction {
+        Transaction::read(ADDRESS, registers(field, frame))
+    }
+
+    /// Set-up of a sensor whose data registers still hold a measurement.
+    fn configure_holding(field: Field, frame: u8) -> [Transaction; 2] {
+        let mut all = registers(field, frame);
+        all.extend([0; 3]);
+        let [_, write] = configure();
+        [Transaction::read(ADDRESS, all), write]
     }
 
     /// A read while a measurement is still running (channel 1).
@@ -136,11 +172,15 @@ mod tests {
         Transaction::read(ADDRESS, vec![0; 7]).with_error(ErrorKind::Other)
     }
 
-    /// Samples every 10 ms from `start_ms`, one sample per expected status.
-    fn statuses(stick: &mut Stick<Mock>, start_ms: u64, count: u64) -> Vec<Reading> {
-        (0..count)
-            .map(|i| stick.sample(at_ms(start_ms + i * SAMPLE_PERIOD_MS)))
-            .collect()
+    /// Runs `count` samples, 10 ms apart, against exactly these transactions.
+    fn readings(expectations: &[Transaction], count: u64) -> Vec<Reading> {
+        let mut i2c = Mock::new(expectations);
+        let mut stick = Stick::new(Tlv493d::new(i2c.clone()), at_ms(0));
+        let readings = (0..count)
+            .map(|i| stick.sample(at_ms(i * SAMPLE_PERIOD_MS)))
+            .collect();
+        i2c.done();
+        readings
     }
 
     fn ok(field: Field) -> Reading {
@@ -150,105 +190,123 @@ mod tests {
         }
     }
 
+    fn stale(field: Field) -> Reading {
+        Reading {
+            field,
+            status: Status::Stale,
+        }
+    }
+
+    fn no_sensor(field: Field) -> Reading {
+        Reading {
+            field,
+            status: Status::NoSensor,
+        }
+    }
+
+    const NOTHING: Field = Field { x: 0, y: 0, z: 0 };
+
     #[test]
-    fn sets_up_the_sensor_once_then_reports_each_frame() {
-        let mut expectations = configure().to_vec();
-        expectations.extend([read(FIELD, 0), read(MOVED, 1), read(FIELD, 2)]);
-        let mut i2c = Mock::new(&expectations);
-        let mut stick = Stick::new(Tlv493d::new(i2c.clone()), at_ms(0));
+    fn resets_and_sets_up_the_sensor_once_then_reports_each_frame() {
+        let mut expectations = vec![reset()];
+        expectations.extend(configure());
+        expectations.extend([read(FIELD, 1), read(MOVED, 2), read(FIELD, 3)]);
         assert_eq!(
-            statuses(&mut stick, 0, 3),
-            [ok(FIELD), ok(MOVED), ok(FIELD)]
+            readings(&expectations, 4),
+            [stale(NOTHING), ok(FIELD), ok(MOVED), ok(FIELD)]
         );
-        i2c.done();
     }
 
     #[test]
     fn a_short_stall_keeps_the_last_field() {
-        let mut expectations = configure().to_vec();
-        expectations.extend([read(FIELD, 0), read(MOVED, 0), read(MOVED, 1)]);
-        let mut i2c = Mock::new(&expectations);
-        let mut stick = Stick::new(Tlv493d::new(i2c.clone()), at_ms(0));
+        let mut expectations = vec![reset()];
+        expectations.extend(configure());
+        expectations.extend([read(FIELD, 1), read(MOVED, 1), read(MOVED, 2)]);
         assert_eq!(
-            statuses(&mut stick, 0, 3),
+            readings(&expectations, 4)[1..],
             [ok(FIELD), ok(FIELD), ok(MOVED)]
         );
-        i2c.done();
     }
 
     #[test]
-    fn a_stalled_sensor_is_stale_then_set_up_again() {
-        let mut expectations = configure().to_vec();
-        expectations.push(read(FIELD, 0));
-        // The frame counter stops moving: 100 ms of repeats are still fine, 110 ms are stale.
-        expectations.extend((0..11).map(|_| read(MOVED, 0)));
+    fn a_stalled_sensor_is_stale_then_reset_and_set_up_again() {
+        let mut expectations = vec![reset()];
         expectations.extend(configure());
-        expectations.push(read(MOVED, 0));
-        let mut i2c = Mock::new(&expectations);
-        let mut stick = Stick::new(Tlv493d::new(i2c.clone()), at_ms(0));
+        expectations.push(read(FIELD, 1));
+        // The frame counter stops moving: 100 ms of repeats are still fine, 110 ms are stale.
+        expectations.extend((0..11).map(|_| read(FIELD, 1)));
+        expectations.push(reset());
+        expectations.extend(configure());
+        expectations.push(read(MOVED, 1));
 
-        let readings = statuses(&mut stick, 0, 13);
-        assert!(readings[..11].iter().all(|reading| *reading == ok(FIELD)));
-        assert_eq!(
-            readings[11],
-            Reading {
-                field: FIELD,
-                status: Status::Stale
-            }
+        let readings = readings(&expectations, 14);
+        assert!(readings[1..12].iter().all(|reading| *reading == ok(FIELD)));
+        assert_eq!(readings[12..], [stale(FIELD), ok(MOVED)]);
+    }
+
+    #[test]
+    fn a_sensor_that_stays_hung_stays_stale() {
+        let mut expectations = vec![reset()];
+        expectations.extend(configure());
+        expectations.push(read(FIELD, 1));
+        expectations.extend((0..11).map(|_| read(FIELD, 1)));
+        for _ in 0..2 {
+            expectations.push(reset());
+            expectations.extend(configure_holding(FIELD, 1));
+            expectations.extend((0..12).map(|_| read(FIELD, 1)));
+        }
+        expectations.push(reset());
+        let readings = readings(&expectations, 1 + 12 + 24);
+        assert!(
+            readings[12..]
+                .iter()
+                .all(|reading| *reading == stale(FIELD))
         );
-        assert_eq!(readings[12], ok(MOVED));
-        i2c.done();
     }
 
     #[test]
     fn a_missing_sensor_is_retried_until_it_answers() {
-        let mut expectations = vec![configure_failing(), configure_failing()];
+        let mut expectations = vec![reset()];
+        expectations.extend(configure_failing(ADDRESS, LOW_ADDRESS));
+        expectations.push(reset());
+        expectations.extend(configure_failing(LOW_ADDRESS, ADDRESS));
+        expectations.push(reset());
         expectations.extend(configure());
-        expectations.push(read(FIELD, 0));
-        let mut i2c = Mock::new(&expectations);
-        let mut stick = Stick::new(Tlv493d::new(i2c.clone()), at_ms(0));
-
-        let no_sensor = Reading {
-            field: Field::default(),
-            status: Status::NoSensor,
-        };
+        expectations.push(read(FIELD, 1));
         assert_eq!(
-            statuses(&mut stick, 0, 3),
-            [no_sensor, no_sensor, ok(FIELD)]
+            readings(&expectations, 4),
+            [
+                stale(NOTHING),
+                no_sensor(NOTHING),
+                no_sensor(NOTHING),
+                ok(FIELD)
+            ]
         );
-        i2c.done();
     }
 
     #[test]
     fn a_failed_read_reports_no_sensor_then_sets_it_up_again() {
-        let mut expectations = configure().to_vec();
-        expectations.extend([read(FIELD, 0), read_failing()]);
+        let mut expectations = vec![reset()];
         expectations.extend(configure());
-        expectations.push(read(MOVED, 0));
-        let mut i2c = Mock::new(&expectations);
-        let mut stick = Stick::new(Tlv493d::new(i2c.clone()), at_ms(0));
-
-        let lost = Reading {
-            field: FIELD,
-            status: Status::NoSensor,
-        };
-        assert_eq!(statuses(&mut stick, 0, 3), [ok(FIELD), lost, ok(MOVED)]);
-        i2c.done();
+        expectations.extend([read(FIELD, 1), read_failing(), reset()]);
+        expectations.extend(configure());
+        expectations.push(read(MOVED, 1));
+        assert_eq!(
+            readings(&expectations, 4)[1..],
+            [ok(FIELD), no_sensor(FIELD), ok(MOVED)]
+        );
     }
 
     #[test]
     fn the_stale_timer_starts_at_set_up_not_at_boot() {
-        let mut expectations = vec![configure_failing()];
+        let mut expectations = vec![reset()];
         expectations.extend(configure());
-        expectations.extend([read_busy(), read(FIELD, 0)]);
+        expectations.extend([read_busy(), read(FIELD, 1)]);
         let mut i2c = Mock::new(&expectations);
         let mut stick = Stick::new(Tlv493d::new(i2c.clone()), at_ms(0));
-
-        assert_eq!(stick.sample(at_ms(0)).status, Status::NoSensor);
-        // Set up long after boot, and the first measurement is not ready yet: the time without a
-        // sensor must not count as a stall.
-        let not_ready = stick.sample(at_ms(5000));
-        assert_eq!(not_ready.status, Status::Ok);
+        stick.sample(at_ms(0));
+        // Set up long after boot, and the first measurement isn't ready yet: no second reset.
+        assert_eq!(stick.sample(at_ms(5000)), stale(NOTHING));
         assert_eq!(stick.sample(at_ms(5010)), ok(FIELD));
         i2c.done();
     }

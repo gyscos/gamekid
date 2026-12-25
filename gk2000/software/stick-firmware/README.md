@@ -20,15 +20,15 @@ The board's USB-C goes to a Beelink USB port, which also powers it.
 ## USB protocol
 
 - VID:PID `1209:0001` (pid.codes test IDs, for private devices). `bcdDevice` is the crate version
-  (0.1.1 is `0x0011`), so the host can tell which firmware runs.
+  (0.1.3 is `0x0013`), so the host can tell which firmware runs.
 - A vendor-defined HID device (usage page `0xFF00`): the kernel makes a `/dev/hidraw*` node but no
   joystick or event device, so games and Steam never see it.
-- Input report, 8 bytes every 10 ms:
+- Input report, 8 bytes every 10 ms (the sensor measures every 12 ms, so some repeat a field):
 
   | Bytes | Content |
   |---|---|
   | 0-1, 2-3, 4-5 | Bx, By, Bz: little-endian i16, steps of 0.098 mT (12-bit sensor, -2048..=2047) |
-  | 6 | status: 0 ok, 1 stale (sensor stopped measuring; being set up again), 2 no sensor on I2C |
+  | 6 | status: 0 ok, 1 stale (no measurement since the sensor was reset, or it stopped measuring; reset and set up again until it measures), 2 no sensor on I2C |
   | 7 | sequence number, +1 per report |
 
   On stale or missing sensor, the field bytes repeat the last good measurement.
