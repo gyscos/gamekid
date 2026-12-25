@@ -43,10 +43,12 @@ timekeeper instead (A for its "hold to close", Start for its "hold to play", the
 only). While unlocked, the timekeeper hears that someone is playing (ACTIVITY_INTERVAL_S), for its
 idle lock. Without the timekeeper (not running, or not installed) the console counts as unlocked.
 
-After SCREEN_IDLE_S without input while no game runs, the boot splash fades in and the screen goes
-to sleep (gamescope turns the HDMI output off). The next input wakes it on the splash, which fades
-to ES-DE after WAKE_SPLASH_S. Input only reaches ES-DE again after that, from the next press: one
-held from before is ignored until its release, so a button pressed in the dark does nothing. The
+After SCREEN_IDLE_S without input (LOCKED_SCREEN_IDLE_S while the console is locked) and without a
+running game, the boot splash fades in and the screen goes to sleep (gamescope turns the HDMI output
+off). A game that the timekeeper paused behind its lock screen doesn't count as running. The next input
+wakes the screen on the splash, which fades to ES-DE or the lock screen after WAKE_SPLASH_S. Input only
+reaches them again after that, from the next press: one held from before is ignored until its release,
+so a button pressed in the dark does nothing. The
 timekeeper can wake it too ("wake": when a cartridge goes in, and just after an unlock, when the
 lock screen no longer has the keyboard focus, to end ES-DE's screensaver), and hears when the screen leaves and
 reaches the awake state ("screen asleep" / "screen awake"), to start its lock and login animations
@@ -151,8 +153,12 @@ HELD_BUTTONS = {e.BTN_A: "a", e.BTN_START: "start"}
 
 KIOSK_USER = "gamekid"  # runs gamescope, ES-DE and the games
 SCREEN_IDLE_S = 30 * 60
+LOCKED_SCREEN_IDLE_S = 10 * 60
 GAME_RECHECK_S = 60.0  # while a game keeps the screen awake
 SCREEN_SLEEP_CONVAR = "drm_sleep_external_screen"  # gamescope counts the HDMI screen as external
+# gamescope (3.17.3) gives every external overlay the same depth in the display hardware, which then shows
+# the lock screen over the splash. While gamescope composites by itself, their order is right.
+COMPOSITE_CONVAR = "composite_force"
 GAMESCOPECTL_TIMEOUT_S = 5.0
 SPLASH_OVERLAY = "/usr/local/lib/gamekid/splash-overlay"
 SPLASH_IMAGE = "/usr/local/share/gamekid/splash.ppm"  # the boot splash, as gamekid-splash-cover
@@ -186,6 +192,11 @@ def is_scummvm_running() -> bool:
         except OSError:  # the process ended while scanning
             continue
     return False
+
+
+def is_frozen(scope: Path) -> bool:
+    """Whether every process of a cgroup is frozen."""
+    return "frozen 1" in (scope / "cgroup.events").read_text().splitlines()
 
 
 def scope_processes(app_slice: Path, pattern: str) -> Iterator[Path]:
@@ -230,15 +241,16 @@ def is_analog_game(app_slice: Path) -> bool:
 
 class Screen(enum.Enum):
     AWAKE = enum.auto()
-    DIMMING = enum.auto()  # the splash fading in over ES-DE, before sleeping
+    DIMMING = enum.auto()  # the splash fading in, before sleeping
     ASLEEP = enum.auto()
     WAKING = enum.auto()  # back on, showing the splash
     UNCOVERING = enum.auto()  # the splash fading out
 
 
 class ScreenSleep:
-    """Puts the screen to sleep after SCREEN_IDLE_S without input while no game runs, behind the boot
-    splash, and wakes it on input. Input reaches ES-DE only while the screen is awake."""
+    """Puts the screen to sleep after SCREEN_IDLE_S without input (LOCKED_SCREEN_IDLE_S while the
+    console is locked) unless a game runs, behind the boot splash, and wakes it on input. Input reaches
+    ES-DE only while the screen is awake."""
 
     def __init__(self, keyboard: UInput) -> None:
         self.keyboard = keyboard
@@ -247,9 +259,23 @@ class ScreenSleep:
         self.gid = user.pw_gid
         self.app_slice = Path(f"/sys/fs/cgroup/user.slice/user-{self.uid}.slice/user@{self.uid}.service/app.slice")
         self.splash: subprocess.Popen | None = None
+        self.is_locked = False
         self.state = Screen.AWAKE
-        self.set_convar(0)  # a previous run may have left it asleep
-        self.next_step = time.monotonic() + SCREEN_IDLE_S  # time.monotonic() of the next state change
+        for convar in (SCREEN_SLEEP_CONVAR, COMPOSITE_CONVAR):  # as a previous run may have left them
+            self.set_convar(convar, 0)
+        self.next_step = time.monotonic() + self.idle_s()  # time.monotonic() of the next state change
+
+    def idle_s(self) -> float:
+        """Seconds without input before the screen sleeps."""
+        return LOCKED_SCREEN_IDLE_S if self.is_locked else SCREEN_IDLE_S
+
+    def set_locked(self, is_locked: bool) -> None:
+        """Follows the timekeeper's lock. A change restarts the idle time."""
+        if is_locked == self.is_locked:
+            return
+        self.is_locked = is_locked
+        if self.state == Screen.AWAKE:
+            self.next_step = time.monotonic() + self.idle_s()
 
     def timeout_s(self) -> float | None:
         """Seconds until the next state change, or None while asleep (only input wakes it)."""
@@ -272,10 +298,10 @@ class ScreenSleep:
                 self.show_splash()
                 self.enter(Screen.DIMMING, SPLASH_FADE_S + SPLASH_BEFORE_SLEEP_S)
             case Screen.DIMMING:
-                if self.set_convar(1):
-                    logger.info("No input for %d min and no game: screen asleep", SCREEN_IDLE_S // 60)
+                if self.set_convar(SCREEN_SLEEP_CONVAR, 1):
+                    logger.info("No input for %d min and no running game: screen asleep", self.idle_s() // 60)
                     self.enter(Screen.ASLEEP, 0)
-                else:  # tried again after SCREEN_IDLE_S
+                else:  # tried again after idle_s
                     self.hide_splash()
                     self.enter(Screen.UNCOVERING, SPLASH_FADE_S)
             case Screen.WAKING:
@@ -283,18 +309,18 @@ class ScreenSleep:
                 self.enter(Screen.UNCOVERING, SPLASH_FADE_S)
             case Screen.UNCOVERING:
                 self.reap_splash()
-                self.enter(Screen.AWAKE, SCREEN_IDLE_S)
+                self.enter(Screen.AWAKE, self.idle_s())
 
     def note_input(self) -> None:
         """Restarts the idle time, or wakes the screen."""
         match self.state:
             case Screen.AWAKE:
-                self.next_step = time.monotonic() + SCREEN_IDLE_S
+                self.next_step = time.monotonic() + self.idle_s()
             case Screen.DIMMING:
                 self.hide_splash()
                 self.enter(Screen.UNCOVERING, SPLASH_FADE_S)
             case Screen.ASLEEP:
-                if self.set_convar(0):
+                if self.set_convar(SCREEN_SLEEP_CONVAR, 0):
                     logger.info("Input: screen awake")
                 self.dismiss_screensaver()
                 self.enter(Screen.WAKING, WAKE_SPLASH_S)
@@ -312,6 +338,8 @@ class ScreenSleep:
         self.next_step = time.monotonic() + duration_s
 
     def show_splash(self) -> None:
+        """Starts the splash's fade-in, over everything."""
+        self.set_convar(COMPOSITE_CONVAR, 1)
         try:
             self.splash = subprocess.Popen(
                 [SPLASH_OVERLAY, "--fade-in", SPLASH_IMAGE], stdin=subprocess.DEVNULL,
@@ -326,6 +354,7 @@ class ScreenSleep:
             self.splash.terminate()
 
     def reap_splash(self) -> None:
+        self.set_convar(COMPOSITE_CONVAR, 0)
         if not self.splash:
             return
         try:
@@ -343,21 +372,29 @@ class ScreenSleep:
             self.keyboard.write(e.EV_KEY, SCREENSAVER_DISMISS_KEY, value)
             self.keyboard.syn()
 
-    def set_convar(self, value: int) -> bool:
-        """Sets gamescope's screen sleep. Returns whether gamescope took it (it may not be running)."""
+    def set_convar(self, name: str, value: int) -> bool:
+        """Sets a gamescope variable. Returns whether gamescope took it (it may not be running)."""
         try:
             subprocess.run(
-                ["gamescopectl", SCREEN_SLEEP_CONVAR, str(value)], check=True, capture_output=True,
+                ["gamescopectl", name, str(value)], check=True, capture_output=True,
                 timeout=GAMESCOPECTL_TIMEOUT_S, user=self.uid, group=self.gid, extra_groups=[],
                 env={"XDG_RUNTIME_DIR": f"/run/user/{self.uid}"},
             )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            logger.warning("Couldn't set gamescope's %s to %d: %s", SCREEN_SLEEP_CONVAR, value, error)
+            logger.warning("Couldn't set gamescope's %s to %d: %s", name, value, error)
             return False
         return True
 
     def is_game_running(self) -> bool:
-        return any(any(scope_processes(self.app_slice, pattern)) for pattern in GAME_SCOPES)
+        """Whether a game runs that isn't paused behind the lock screen."""
+        for pattern in GAME_SCOPES:
+            for scope in self.app_slice.glob(pattern):
+                try:
+                    if (scope / "cgroup.procs").read_text().strip() and not is_frozen(scope):
+                        return True
+                except OSError:  # the game just ended
+                    continue
+        return False
 
 
 def is_control(event: evdev.InputEvent) -> bool:
@@ -704,6 +741,7 @@ def forward(
             if timekeeper.is_wake_requested:
                 timekeeper.is_wake_requested = False
                 screen.wake()
+        screen.set_locked(timekeeper.is_locked)
         screen.tick()
         timekeeper.report_screen(screen.is_accepting_input())
         if is_swallowing and screen.is_accepting_input() and not is_any_control_held(encoder):

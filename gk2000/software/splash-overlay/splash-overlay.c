@@ -29,6 +29,10 @@
 // A fade-in starts at this opacity, not 0: gamescope doesn't repaint for the content of a fully
 // transparent external overlay, and the image then never shows.
 #define FADE_IN_START 0.004 // ~1/255
+// The splash's full opacity: just under 0xffffffff, and displayed the same. gamescope (3.17.3) draws the
+// most opaque external overlay first and the others over it, so the splash covers gamekid-lockscreen (while
+// gamescope composites by itself: see gamekid-pad).
+#define OPACITY_MAX 0xfffffffeu
 
 static volatile sig_atomic_t is_fade_requested = 0;
 
@@ -90,10 +94,10 @@ static void handle_events(struct Overlay *overlay) {
     }
 }
 
-// Sets the window's opacity, from 0 (transparent) to 1 (opaque).
+// Sets the window's opacity, from 0 (transparent) to 1 (OPACITY_MAX).
 static void set_opacity(const struct Overlay *overlay, double level) {
     // _NET_WM_WINDOW_OPACITY: 0 is transparent, 0xffffffff opaque.
-    long opacity = (long)(level * 0xffffffffu);
+    long opacity = (long)(level * OPACITY_MAX);
     XChangeProperty(overlay->display, overlay->window, overlay->opacity_atom, XA_CARDINAL, 32,
                     PropModeReplace, (unsigned char *)&opacity, 1);
     XFlush(overlay->display);
@@ -179,11 +183,8 @@ int main(int argc, char **argv) {
         .ximage = ximage,
         .opacity_atom = XInternAtom(display, "_NET_WM_WINDOW_OPACITY", False),
     };
-    double level = 1;
-    if (is_fade_in) {
-        level = FADE_IN_START;
-        set_opacity(&overlay, level);
-    }
+    double level = is_fade_in ? FADE_IN_START : 1;
+    set_opacity(&overlay, level);
 
     struct sigaction action = {.sa_handler = request_fade};
     sigemptyset(&action.sa_mask);

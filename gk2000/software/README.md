@@ -29,6 +29,10 @@ The scripts in `rootfs/usr/local/bin` each start with what they do. The main one
   analog when its RetroArch remap selects a DualShock (`config/remaps/Beetle PSX HW/<ROM name>.rmp`).
   Holding Select + Start for 2 s runs `gamekid-quit-game`, which closes whatever game is running.
   Holding Select + X for 2 s restarts a RetroArch game at its title screen; its in-game saves stay.
+  The screen goes to sleep after 30 min without input, or 10 min while the console is locked, unless a
+  game runs. A game that is paused behind the lock screen doesn't count.
+- To turn the console off, use Start > Quit > Power off system in ES-DE. Cutting the power while a game
+  writes its save can lose the save.
 - `gamekid-frontend`: runs ES-DE, and restarts it whenever it exits. Before each start,
   `gamekid-link-roms` gives ES-DE the current player's games (see "Games" below).
 - `gamekid-timekeeper` (Rust, `timekeeper/`, built by `deploy`): play time limits per player. The
