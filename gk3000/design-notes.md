@@ -304,6 +304,20 @@ The user expects the box to be dropped or thrown. Estimated mass with the ITX bu
 - **Carcass**: glued finger joints. Consider **birch plywood instead of veneered MDF** for the structural panels, since MDF crumbles at the corners and finger roots on impact. Printed inner corner braces screw through panel faces, never into MDF edges.
 - **Screwed-on panels need mid-span support (lesson from GK2000, 2026-12-04).** GK2000's S1 (the PinSim's bottom, 469 x 142 in 5.1 ply) is screwed only at its 4 corners into the P2 blocks, and it bows in the middle. Give every removable or screwed-on panel a fixing at the middle of each long edge too (an extra block with an insert, or a cleat along the edge), and keep unsupported spans under ~250 mm. On GK3000 this matters most for the floor (PSU, GPU, feet at the corners) and the rear door.
 - **Score assembly markings on the inside faces (lesson from GK2000, 2026-12-04).** GK2000's floor (U6) only had the screw holes, so it was hard to tell what goes where. On GK3000, score on each panel's inside face the outline and name of every part fixed to it: printed holders, the PC, the PSU, regulators, Wago blocks, adhesive tie mounts and cable routes, plus the step number. This works on panels whose outside isn't engraved, cut inside face up (drawing mirrored): in GK2000 that was only the floor (U6) and the front behind the PinSim (U3, with the cable opening). Engraved panels (face, sides, back) can't get it in practice: rely on their holes, pilots and printed parts' shapes to locate things.
+- **Nothing visible through the vents (lesson from GK2000, 2026-12-24).** The blue and red LEDs of GK2000's NFC reader shine
+  out through the exhaust triangles in U7, because the reader's parts face the back, right behind the vents. For
+  GK3000, in this order:
+    - keep the vents out of the line of sight of every board with LEDs (reader, screen driver, PC, sensor boards), or
+      put a matt black baffle behind them with an air gap;
+    - if a board must sit there, print an opaque cap over its LEDs, held by the board's own screws, plastic only (metal
+      or foil near the reader's antenna shortens its range);
+    - the reader can also face the slot with its LEDs, but not on GK2000's 3 mm posts: its USB-C socket is 3.3 tall and
+      the plug is thicker still. It needs taller posts or a pocket for the plug in the sleeve wall, and a new
+      range test.
+  The back leg of GK2000's PC clamp (P5c, printed in a light colour) also shows, because it stands right against the
+  holes. Keep parts ~30 mm or more away from the vents, which also keeps the holes open for the air. Print or paint
+  everything matt black that can be seen through them, and score the vent outline on the panel's drawing of the
+  inside, so that a part in front of the holes is noticed in the CAD.
 - **Nothing held by gravity**:
   - the control-panel module is screwed down (captive screws or inserts), not just resting;
   - the rear door uses screws or a turn latch (magnets alone pop open);
